@@ -3,11 +3,20 @@ library(lidaynight)
 
 args <- commandArgs(trailingOnly = TRUE)
 
+# Optional name of the point cloud folder inside <point_clouds_dir>.
+# Defaults to <time>_<height>
+folder_flag <- "^--folder="
+is_folder <- grepl(folder_flag, args)
+pc_folder <- if (any(is_folder)) sub(folder_flag, "", args[is_folder][1]) else NULL
+if (identical(pc_folder, "")) stop("Empty --folder value.", call. = FALSE)
+args <- args[!is_folder]
+
 if (!length(args) %in% c(5, 6)) {
   stop(
-    "Usage: Rscript compute_stats.R <point_clouds_dir> <time> <height> <area> <buffer_m> [epsg]",
+    "Usage: Rscript compute_stats.R <point_clouds_dir> <time> <height> <area> <buffer_m> [epsg] [--folder=<name>]",
     "\nExample: Rscript <script>.R \"W/pclouds\" day 100 alfred 0.5",
     "\nExample: Rscript <script>.R \"W/pclouds\" night 100 encinacorba_hillside 0.5 32630",
+    "\nExample: Rscript <script>.R \"W/pclouds\" day 100 alfred 0.5 --folder=custom_name",
     call. = FALSE
   )
 }
@@ -74,7 +83,8 @@ ROOT <- getwd()
 
 # Select the current flight mission path
 mission_folder <- paste(time, height, sep="_")
-FMPATH <- file.path(point_clouds_dir, mission_folder)
+if (is.null(pc_folder)) pc_folder <- mission_folder
+FMPATH <- file.path(point_clouds_dir, pc_folder)
 
 if (!dir.exists(FMPATH)) {
     stop("Mission folder does not exists: ", FMPATH)

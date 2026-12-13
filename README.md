@@ -218,18 +218,18 @@ pak::pkg_install("CristianICS/lidaynight")
 The second step is retiling the mission `LAZ` files. Use `R/define_grid_size.R` to find a good size to retile with:
 
 ```bash
-Rscript R/define_grid_size.R <point_clouds_dir> <time> <height> <area> <chunk_size>
+Rscript R/define_grid_size.R <point_clouds_dir> <time> <height> <area> <chunk_size> [--folder=<name>]
 ```
 
 Then, use the R script `R/compute_stats.R`. The chunk size selected in the last run of the previous command is used to compute statistics for each flight mission.
 
 ```bash
-Rscript R/define_grid_size.R <point_clouds_dir> <time> <height> <area> <buffer_m>
+Rscript R/compute_stats.R <point_clouds_dir> <time> <height> <area> <buffer_m> [epsg] [--folder=<name>]
 ```
 
 `point_clouds_dir`
 
-Folder containing the processed mission `LAZ` files. There must be one folder per combination of acquisition time and flight altitude. These subfolders must be named using the format `<time>_<height>`.
+Folder containing the processed mission `LAZ` files. There must be one folder per combination of acquisition time and flight altitude. By default, these subfolders must be named `<time>_<height>`; use `--folder` otherwise.
 
 `time`
 
@@ -247,9 +247,17 @@ Study area. Current options are `alfred` and `quinces`.
 
 Buffer radius in meters to compute target statistics.
 
+`epsg`
+
+Optional, only for `compute_stats.R`. EPSG code of the coordinate reference system in which the statistics are computed, e.g. `32630`. If provided, the retiled point clouds are reprojected to this CRS before computing the statistics; the original files are not modified. If omitted, the CRS of the input files is used. Use it when a mission is stored in a CRS that is not appropriate for the site, so its map units do not match ground metres (e.g. Encinacorba missions stored in UTM 20N instead of UTM 30N).
+
 `chunk_size`
 
 Chunk edge length, in metres, used to retile the mission point cloud.
+
+`--folder=<name>`
+
+Optional. Name of the mission folder inside `point_clouds_dir`, for folders that do not follow the `<time>_<height>` format. If omitted, `<time>_<height>` is used. It only changes where the point clouds are read from: results are still stored under `<time>_<height>`. Use the same value in `define_grid_size.R` and `compute_stats.R`.
 
 ### Workflow steps
 

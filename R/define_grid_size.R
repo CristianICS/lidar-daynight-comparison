@@ -3,10 +3,19 @@ library(lidaynight)
 
 args <- commandArgs(trailingOnly = TRUE)
 
+# Optional name of the point cloud folder inside <point_clouds_dir>.
+# Defaults to <time>_<height>
+folder_flag <- "^--folder="
+is_folder <- grepl(folder_flag, args)
+pc_folder <- if (any(is_folder)) sub(folder_flag, "", args[is_folder][1]) else NULL
+if (identical(pc_folder, "")) stop("Empty --folder value.", call. = FALSE)
+args <- args[!is_folder]
+
 if (length(args) != 5) {
   stop(
-    "Usage: Rscript define_grid_size.R <point_clouds_dir> <time> <height> <area> <chunk_size>",
+    "Usage: Rscript define_grid_size.R <point_clouds_dir> <time> <height> <area> <chunk_size> [--folder=<name>]",
     "\nExample: Rscript define_grid_size.R W/pclouds day 100 alfred 75",
+    "\nExample: Rscript define_grid_size.R W/pclouds night 40 quinces 150 --folder=custom_name",
     call. = FALSE
   )
 }
@@ -57,7 +66,8 @@ message(paste("Processing", area, time, height, sep=" "))
 
 # Select the current flight mission path
 mission_folder <- paste(time, height, sep="_")
-FMPATH <- file.path(point_clouds_dir, mission_folder)
+if (is.null(pc_folder)) pc_folder <- mission_folder
+FMPATH <- file.path(point_clouds_dir, pc_folder)
 
 # Store the grid params inside the result folder
 results_folder <- file.path(getwd(), "results", "grids", area, mission_folder)
