@@ -53,15 +53,16 @@ Atmospheric conditions may also influence LiDAR intensity. Temperature, humidity
 | -------: | ------ | ------------------------------- | -------: | ---------: |
 |     40 m | Day    | 2025-06-03                      |    15:10 |      11:10 |
 |     75 m | Day    | 2025-06-03                      |    16:18 |      12:18 |
-|    100 m | Day    | 2025-06-03                      |     TODO |      12:18 |
+|    100 m | Day    | 2025-06-03                      |    16:55 |      12:55 |
 |     40 m | Night  | 2025-06-02                      |    04:23 |      00:23 |
 |     75 m | Night  | 2025-06-02                      |    04:42 |      00:42 |
-|  75 m v2 | Night  | 2025-08-20                      |    01:33 |      21:33 |
+|  75 m v2 | Night  | 2025-08-20                      |    01:33 (+1) |      21:33 |
 |    100 m | Night  | TODO: incorrect original record |     TODO |       TODO |
-| 100 m v2 | Night  | 2025-08-20                      |    00:53 |      20:53 |
+| 100 m v2 | Night  | 2025-08-20                      |    00:53 (+1) |      20:53 |
 
 Notes:
 
+* Dates are given in local time; (+1) indicates that the UTC time falls on the following day.
 * The 75 m and 100 m daytime flights at Quinces were flown during the same mission.
 * The original 100 m nighttime flight was unavailable for processing and was recollected in August 2025.
 * 100 and 75 nighttime flights were reprocessed to obtain ellipsoidal heights.
@@ -76,16 +77,17 @@ Notes:
 | -----: | --------- | ---------- | -------: | ---------: |
 |   40 m | Afternoon | 2025-06-12 |    23:44 |      18:44 |
 |   75 m | Day       | 2025-06-16 |    18:49 |      13:49 |
-|  100 m | Afternoon | 2025-06-12 |    00:34 |      19:34 |
-|   40 m | Night     | 2025-06-13 |    04:15 |      23:15 |
+|  100 m | Afternoon | 2025-06-12 |    00:34 (+1) |      19:34 |
+|   40 m | Night     | 2025-06-13 |    04:15 (+1)  |      23:15 |
 |   75 m | Night     | 2025-06-13 |    05:58 |      00:58 |
-|  100 m | Night     | 2025-06-13 |    03:38 |      22:38 |
-|  100 m LOff | Day | 2026-05-01 | 21:25 | 17:25 |
-|  100 m LOff | Night | 2026-05-02| 01:57 | 21:57 |
+|  100 m | Night     | 2025-06-13 |    03:38 (+1) |      22:38 |
+|  100 m LOff | Day | 2026-05-01 | 22:25 | 17:25 |
+|  100 m LOff | Night | 2026-05-02| 02:57 (+1) | 21:57 |
 |  75 m LOff | Day | 2026-05-01 | 22:55 | 18:55 |
 
 Notes:
 
+* Dates are given in local time; (+1) indicates that the UTC time falls on the following day.
 * The 40 m nighttime flight at Alfred was incomplete.
 * The 100 m nighttime flight had orthometric heights. It was reprocessed to obtain ellipsoidal heights.
 * LOff means *Leaf Off* condition
