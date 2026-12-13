@@ -48,8 +48,6 @@ Atmospheric conditions may also influence LiDAR intensity. Temperature, humidity
 * Coordinate reference system: `EPSG:32620`
 * Heights: ellipsoidal
 * Flight speed: 3.1 m/s
-<!-- * Local working data path:
-  `W:/koreen/Koreen_DayNight_LiDAR_Quinces/corrected LAS` -->
 
 |   Height | Moment | Date                            | Time UTC | Local time |
 | -------: | ------ | ------------------------------- | -------: | ---------: |
@@ -73,9 +71,6 @@ Notes:
 * Coordinate reference system: `EPSG:32618`
 * Heights: ellipsoidal
 * Flight speed: 3.1 m/s
-<!-- * Local working data path:
-   * `W:/koreen/Koreen Alfred Processing/corrected LAS no GCPs`
-   * `Z:/Alfred/lidar/AlfredLeafOff` -->
 
 | Height | Moment    | Date       | Time UTC | Local time |
 | -----: | --------- | ---------- | -------: | ---------: |
@@ -85,25 +80,23 @@ Notes:
 |   40 m | Night     | 2025-06-13 |    04:15 |      23:15 |
 |   75 m | Night     | 2025-06-13 |    05:58 |      00:58 |
 |  100 m | Night     | 2025-06-13 |    03:38 |      22:38 |
-|  100 m LO | Day | 2026-05-01 | 21:25 | 17:25 |
-|  100 m LO | Night | 2026-05-02| 01:57 | 21:57 |
-|  75 m LO | Day | 2026-05-01 | 22:55 | 18:55 |
+|  100 m LOff | Day | 2026-05-01 | 21:25 | 17:25 |
+|  100 m LOff | Night | 2026-05-02| 01:57 | 21:57 |
+|  75 m LOff | Day | 2026-05-01 | 22:55 | 18:55 |
 
 Notes:
 
 * The 40 m nighttime flight at Alfred was incomplete.
 * The 100 m nighttime flight had orthometric heights. It was reprocessed to obtain ellipsoidal heights.
-* LO means *Leaf Off* condition
-* The time for the LO flights was extracted from the Balko reports.
-* Common overlap AOI for LO missions is the one computed for the first missions.
+* LOff means *Leaf Off* condition
+* The time for the LOff flights was extracted from the Balko reports.
+* Common overlap AOI for LOff missions is the one computed for the first missions.
 
 ### Artieda ravine
 
 * Coordinate reference system: `EPSG:32630`
 * Heights: ellipsoidal
 * Flight speed: 1.9 m/s
-<!-- * Local working data path:
-  `Z:/Spanish sites/Results/Artieda` -->
 
 | Height | Moment    | Date       | Time UTC | Local time |
 | -----: | --------- | ---------- | -------: | ---------: |
@@ -129,8 +122,6 @@ Notes:
 * Coordinate reference system: `EPSG:32630` (day) and `EPSG:32630` (night)
 * Heights: ellipsoidal
 * Flight speed: 3.1 m/s
-<!-- * Local working data path:
-  Z:\Spanish sites\Results\Encinacorba\encinacorba_hillside -->
 
 | Height | Moment    | Date       | Time UTC | Local time |
 | -----: | --------- | ---------- | -------: | ---------: |
@@ -141,13 +132,11 @@ Notes:
 |  75 m | Day | 2025-09-11 |     14:49 |      16:49 |
 |  100 m | Day | 2025-09-11 |     14:56 |      16:56 |
 
-### Encinacorba - burnt hillside (lower speed)
+### Encinacorba burnt hillside (lower speed)
 
 * Coordinate reference system: `EPSG:32630`
 * Heights: ellipsoidal
 * Flight speed: 1.9 m/s
-<!-- * Local working data path:
-  Z:\Spanish sites\Results\Encinacorba\burnt_hillside_low_speed -->
 
 | Height | Moment    | Date       | Time UTC | Local time |
 | -----: | --------- | ---------- | -------: | ---------: |
@@ -164,8 +153,6 @@ Notes:
 * Coordinate reference system: `EPSG:32620`
 * Heights: ellipsoidal
 * Flight speed: 3.1 m/s
-<!-- * Local working data path:
-  Z:\Spanish sites\Results\Encinacorba\encinacorba_scenery -->
 
 | Height | Moment    | Date       | Time UTC | Local time |
 | -----: | --------- | ---------- | -------: | ---------: |
@@ -175,8 +162,6 @@ Notes:
 |   40 m | Day   | 2025-09-11 |     11:56 |      13:56 |
 |   75 m | Day   | 2025-09-11 |     12:18 |      14:18 |
 |  100 m | Day   | 2025-09-11 |     12:08 |      14:08 |
-
-- TODO: The 100 night flight processed files are an exact copy of the night 75.
 
 ## Meteorological data
 
@@ -379,15 +364,6 @@ Class-level summaries are also written. These aggregate the target-level results
 * Class-level bias.
 
 Per-target RMSE values should not be averaged directly because each target buffer can contain a different number of last returns. Instead, class-level RMSE is computed from the total sum of squared errors divided by the total number of last returns.
-
-## Meteorological data
-
-- Alfred night 100: the temperature (5.335) is exactly the same as the wind speed (5.335). Its absolute humidity and RH (8.048, 64.45) also exactly match Alfred day 100.
-
-There are additional warnings, but they are related with missions in the same averaging window:
-
-- Alfred day 40 and day 100: wind, gust and temperature are identical (9.5 m/s, 30 m/s, 19.1 °C). A 30 m/s gust is also very high for a drone flight.
-- Quinces day 75 and day 100: all values are identical.
 
 ## Field notes
 
