@@ -49,20 +49,22 @@ Atmospheric conditions may also influence LiDAR intensity. Temperature, humidity
 * Heights: ellipsoidal
 * Flight speed: 3.1 m/s
 
-|   Height | Moment | Date                            | Time UTC | Local time |
-| -------: | ------ | ------------------------------- | -------: | ---------: |
-|     40 m | Day    | 2025-06-03                      |    15:10 |      11:10 |
-|     75 m | Day    | 2025-06-03                      |    16:18 |      12:18 |
-|    100 m | Day    | 2025-06-03                      |    16:55 |      12:55 |
-|     40 m | Night  | 2025-06-02                      |    04:23 |      00:23 |
-|     75 m | Night  | 2025-06-02                      |    04:42 |      00:42 |
-|  75 m v2 | Night  | 2025-08-20                      |    01:33 (+1) |      21:33 |
-|    100 m | Night  | TODO: incorrect original record |     TODO |       TODO |
-| 100 m v2 | Night  | 2025-08-20                      |    00:53 (+1) |      20:53 |
+|   Height | Moment | Date       | Time UTC (start) | Local time (start) | Local time (end) |
+| -------: | ------ | ---------- | ---------------: | -----------------: | ---------------: |
+|     40 m | Day    | 2025-06-03 |            14:07 |              11:07 |            12:05 |
+|     75 m | Day    | 2025-06-03 |            15:45 |              12:45 |            13:14 |
+|    100 m | Day    | 2025-06-03 |            15:16 |              12:16 |            12:43 |
+|     40 m | Night  | 2025-06-02 |            03:34 |              00:34 |            01:16 |
+|     75 m | Night  | 2025-06-02 |            04:48 |              01:48 |            02:17 |
+|  75 m v2 | Night  | 2025-08-19 |       01:33 (+1) |              22:33 |                  |
+|    100 m | Night  | incorrect  |                - |                  - |                - |
+| 100 m v2 | Night  | 2025-08-19 |       00:33 (+1) |              21:33 |            21:50 |
 
 Notes:
 
 * Dates are given in local time; (+1) indicates that the UTC time falls on the following day.
+* Start and end times are the start of the first flightline and the end of the last one, read from the LAZ GPS times with `R/check_time.R`. Local time is Atlantic Daylight Time (UTC−3).
+* The end time of the 75 m v2 nighttime flight must be checked again.
 * The 75 m and 100 m daytime flights at Quinces were flown during the same mission.
 * The original 100 m nighttime flight was unavailable for processing and was recollected in August 2025.
 * 100 and 75 nighttime flights were reprocessed to obtain ellipsoidal heights.
@@ -73,26 +75,27 @@ Notes:
 * Heights: ellipsoidal
 * Flight speed: 3.1 m/s
 
-| Height | Moment    | Date       | Time UTC | Local time |
-| -----: | --------- | ---------- | -------: | ---------: |
-|   40 m | Afternoon | 2025-06-12 |    23:44 |      18:44 |
-|   75 m | Day       | 2025-06-16 |    18:49 |      13:49 |
-|  100 m | Afternoon | 2025-06-12 |    00:34 (+1) |      19:34 |
-|   40 m | Night     | 2025-06-13 |    04:15 (+1)  |      23:15 |
-|   75 m | Night     | 2025-06-13 |    05:58 |      00:58 |
-|  100 m | Night     | 2025-06-13 |    03:38 (+1) |      22:38 |
-|  100 m LOff | Day | 2026-05-01 | 22:25 | 17:25 |
-|  100 m LOff | Night | 2026-05-02| 02:57 (+1) | 21:57 |
-|  75 m LOff | Day | 2026-05-01 | 22:55 | 18:55 |
+|     Height | Moment    | Date       | Time UTC (start) | Local time (start) | Local time (end) |
+| ---------: | --------- | ---------- | ---------------: | -----------------: | ---------------: |
+|       40 m | Day       | 2025-06-16 |            16:39 |              12:39 |            14:06 |
+|       75 m | Day       | 2025-06-16 |            18:26 |              14:26 |            14:45 |
+|      100 m | Afternoon | 2025-06-12 |            23:13 |              19:13 |            19:40 |
+|       40 m | Night     | 2025-06-12 |       03:53 (+1) |              23:53 |       00:31 (+1) |
+|       75 m | Night     | 2025-06-13 |            04:54 |              00:54 |            01:22 |
+|      100 m | Night     | 2025-06-12 |       02:15 (+1) |              22:15 |            22:34 |
+| 100 m LOff | Day       | 2026-05-01 |            21:31 |              17:31 |            17:50 |
+| 100 m LOff | Night     | 2026-05-01 |       02:01 (+1) |              22:01 |            22:32 |
+|  75 m LOff | Day       | 2026-05-01 |            22:57 |              18:57 |            19:28 |
 
 Notes:
 
 * Dates are given in local time; (+1) indicates that the UTC time falls on the following day.
+* Start and end times are the start of the first flightline and the end of the last one, read from the LAZ GPS times with `R/check_time.R`. Local time is Eastern Daylight Time (UTC−4). In the end time, (+1) indicates that the flight finished on the following local day.
+* The 40 m daytime flight was exported in two batches (`Day40-1` and `Day40-2`).
 * The 40 m nighttime flight at Alfred was incomplete.
 * The 100 m nighttime flight had orthometric heights. It was reprocessed to obtain ellipsoidal heights.
 * LOff means *Leaf Off* condition
-* The time for the LOff flights was extracted from the Balko reports.
-* Common overlap AOI for LOff missions is the one computed for the first missions.
+* Common overlap AOI for LOff missions is the one computed for the first missions (no LOff).
 
 ### Artieda ravine
 
@@ -472,8 +475,6 @@ September, 2025
 
 ## Known issues and TODOs
 
-* Confirm the correct UTC time for the Quinces 100 m daytime flight.
-* Confirm the correct mission times for the Alfred leaf off flights.
 * Add peer-reviewed references on atmospheric effects on LiDAR intensity.
 * Add met station characteristics
 * Figure not regenerated: rerun compute_graphics.R
