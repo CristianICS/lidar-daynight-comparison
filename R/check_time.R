@@ -4,10 +4,13 @@ root         <- "//Pangolin/workingdata/koreen/Koreen_DayNight_LiDAR_Quinces/cor
 utc_offset   <- 0    # hours; set to the site's local offset on the flight date
 leap_seconds <- 18   # valid from 2017 onwards
 
-#' Get the first and last segment of a mission.
+#' Get the first and last segment of each batch of a mission.
 #' 
 #' One mission folder contains several LAZ files by segment. Sort them by
 #' number (not alphabetically, where "segment_10" sorts before "segment_2").
+#' A mission can be exported in several batches (e.g. "Day40-1_segment_1" and
+#' "Day40-2_segment_1"), whose numbers do not follow the flight order. Files
+#' with the same name before "segment" belong to the same batch.
 first_last <- function(files) {
   name <- basename(files)
   pattern <- ".*segment_?([0-9]+).*"
@@ -17,12 +20,16 @@ first_last <- function(files) {
     warning("Files without segment number in ", basename(dirname(files[1])),
             ": using alphabetical order", call. = FALSE)
     files <- sort(files)
-  } else {
-    number <- as.integer(sub(pattern, "\\1", name, ignore.case = TRUE))
-    files <- files[order(number, name)]
+    return(unique(files[c(1, length(files))]))
   }
 
-  unique(files[c(1, length(files))])
+  number <- as.integer(sub(pattern, "\\1", name, ignore.case = TRUE))
+  batch <- sub("segment_?[0-9]+.*", "", name, ignore.case = TRUE)
+  sorted <- order(batch, number)
+  batches <- split(files[sorted], batch[sorted])
+
+  unlist(lapply(batches, function(x) unique(x[c(1, length(x))])),
+         use.names = FALSE)
 }
 
 get_times <- function(path) {
@@ -61,7 +68,7 @@ for (folder in folders) {
     next
   }
 
-  # Work only with the first and last segments, to avoid reading the full mission
+  # Work only with the first and last segments of each batch, to avoid reading the full mission
   for (file in first_last(files)) {
     message("Reading ", basename(folder), "/", basename(file))
     results[[file]] <- get_times(file)
