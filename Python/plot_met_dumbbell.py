@@ -43,9 +43,9 @@ SITES = [
 
 # Column and axis label of each shared variable
 VARIABLES = [
-    ("wind_speed", "Wind speed (m/s)"),
-    ("temperature", "Temperature (°C)"),
-    ("relative_humidity", "Relative humidity (%)"),
+    ("wind_speed_ms", "Wind speed (m/s)"),
+    ("temperature_c", "Temperature (°C)"),
+    ("relative_humidity_perct", "Relative humidity (%)"),
 ]
 VALUE_COLS = [column for column, _ in VARIABLES]
 
@@ -78,10 +78,8 @@ def load_met() -> pd.DataFrame:
     df = pd.read_csv(MET_PATH)
     df["height"] = df["height"].astype(int)
 
-    # Infer the observation where its time is not given (identical values)
-    inferred = df.groupby(["site", "time", *VALUE_COLS]).ngroup()
-    df["observation"] = df["utc_observation"].fillna(
-        "inferred_" + inferred.astype(str))
+    # Flights with the same averaging window share one observation
+    df["observation"] = df["local_time_start"]
     df = df[["site", "time", "height", "observation", *VALUE_COLS]]
 
     n_values = df.groupby(["site", "time", "observation"])[VALUE_COLS].nunique()
