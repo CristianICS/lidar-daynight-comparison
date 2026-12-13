@@ -373,6 +373,25 @@ Class-level summaries are also written. These aggregate the target-level results
 
 Per-target RMSE values should not be averaged directly because each target buffer can contain a different number of last returns. Instead, class-level RMSE is computed from the total sum of squared errors divided by the total number of last returns.
 
+## Statistics and inference
+
+Once `compute_stats.R` has been run for all missions, test for day-night differences from the repository root:
+
+```bash
+Rscript R/compute_inference.R
+```
+
+Targets are paired (same point, day vs night) and tested separately for each site, altitude and class, using the 50 cm buffer and only the targets inside the common AOI.
+
+| Metric | Test |
+| ------ | ---- |
+| Ground detection (`n_pnts_last > 0`) | Exact McNemar |
+| `intensity_avg`, `rmse_last`, `prop_last_incoherent` | Paired Wilcoxon signed-rank |
+
+P-values are adjusted with Bonferroni and Benjamini-Hochberg (BH). Results are printed to the console and saved in `results/stats/_tables/` as CSV files plus a combined `paper_tables.md`. In these tables, `**` means significant after Bonferroni and `*` after BH only.
+
+The sites to analyze are listed in the `areas` vector at the top of the script.
+
 ## Field notes
 
 The following field notes are retained for traceability.
