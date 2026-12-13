@@ -30,7 +30,7 @@ import pandas as pd
 from matplotlib.lines import Line2D
 
 ROOT = Path(__file__).resolve().parent.parent
-MET_PATH = ROOT / "data" / "metadata" / "missions_meteorologica_data.csv"
+MET_PATH = ROOT / "data" / "metadata" / "missions_meteorological_data.csv"
 OUTPUT_DIR = ROOT / "results" / "met"
 
 # Site id, label and country, in plotting order (Canada first, then Spain)
