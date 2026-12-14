@@ -275,7 +275,7 @@ Optional, only for `compute_stats.R`. Skip the ROI-level statistics and recomput
 
 `--outlier-filter`
 
-Optional, only for `compute_stats.R`. Remove isolated noise points with `lidR::ivf(res = 5, n = 2)` before the ground classification. Low noise points, frequent in daytime flights, can displace the initial PTD surface and leave large areas without ground. The previous classification is kept in `retiled/cls_unfiltered`, and the number of points removed is saved in `outlier_filter.csv`. Use it for all the missions or for none.
+Optional, only for `compute_stats.R`. Remove isolated noise points with `lidR::ivf(res = 5, n = 2)` before the ground classification. Low noise points, frequent in daytime flights, can displace the initial PTD surface and leave large areas without ground. The result is stored in `retiled/cls_filtered`, the classification without the filter is kept in `retiled/cls`, and the number of points removed is saved in `outlier_filter.csv`. Use it for all the missions or for none.
 
 ### Workflow steps
 

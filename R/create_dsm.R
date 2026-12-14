@@ -62,6 +62,11 @@ cls_path <- file.path(
   paste(time, height, sep = "_"),
   "retiled/cls"
 )
+# Use the classification without noise points (--outlier-filter) if it exists
+cls_filtered <- file.path(dirname(cls_path), "cls_filtered")
+if (file.exists(file.path(cls_filtered, "outlier_filter_done.csv"))) {
+  cls_path <- cls_filtered
+}
 
 if (!dir.exists(cls_path)) {
   message("CLS folder does not exist.")

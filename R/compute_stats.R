@@ -150,25 +150,56 @@ if (!targets_only) {
 # Ground classification
 # ------------------------------------------------------------------------------
 if (outlier_filter) {
-  fmpath_cls <- file.path(fmpath_retiled, "cls")
-  backup <- file.path(fmpath_retiled, "cls_unfiltered")
+  # The filtered classification is written in its own folder. Nothing is renamed
+  # or deleted, because the network drives may only allow creating files
+  fmpath_cls <- file.path(fmpath_retiled, "cls_filtered")
+  fmpath_unfiltered <- file.path(fmpath_retiled, "cls")
   # Written when the classification ends. Without it, the classified files are
-  # unfiltered or incomplete
-  marker <- file.path(fmpath_cls, "outlier_filter_done.csv")
+  # incomplete
+  marker_name <- "outlier_filter_done.csv"
+
+  # Previous layout: filtered files in `cls`, unfiltered ones in `cls_unfiltered`
+  if (dir.exists(file.path(fmpath_retiled, "cls_unfiltered"))) {
+    fmpath_unfiltered <- file.path(fmpath_retiled, "cls_unfiltered")
+  }
+  if (file.exists(file.path(fmpath_retiled, "cls", marker_name))) {
+    fmpath_cls <- file.path(fmpath_retiled, "cls")
+  }
+  marker <- file.path(fmpath_cls, marker_name)
 
   if (!file.exists(marker)) {
-    # Keep the classification without the filter
-    if (dir.exists(fmpath_cls) && !dir.exists(backup)) {
-      if (!file.rename(fmpath_cls, backup)) stop("Could not rename: ", fmpath_cls)
-    }
+    dir.create(fmpath_cls, showWarnings = FALSE)
+    if (!dir.exists(fmpath_cls)) stop("Could not create: ", fmpath_cls)
 
-    groundClassification(fmpath_retiled, overwrite = TRUE, outlier_filter = TRUE)
+    # Same steps as `groundClassification(outlier_filter = TRUE)`, which can only
+    # write in `cls`. Files from an interrupted run are overwritten
+    ctg <- openCatalog(fmpath_retiled)
+    lidR::opt_output_files(ctg) <- file.path(fmpath_cls, "{*}_ground")
+    lidR::opt_chunk_size(ctg) <- 0
+    lidR::opt_chunk_buffer(ctg) <- 10
+    lidR::opt_laz_compression(ctg) <- TRUE
+
+    classify_chunk <- function(chunk) {
+      las <- lidR::readLAS(chunk)
+      if (lidR::is.empty(las)) return(NULL)
+      las <- lidR::classify_noise(las, lidR::ivf(res = 5, n = 2))
+      las <- lidR::filter_poi(las, Classification != 18L)
+      las <- lidR::classify_ground(las, lidR::ptd(res = 20))
+      # Drop the buffer points
+      lidR::filter_poi(las, buffer == 0)
+    }
+    message("Starting filtered ground classification...")
+    lidR::catalog_apply(
+      ctg,
+      classify_chunk,
+      .options = list(need_buffer = TRUE, automerge = TRUE)
+    )
 
     count_points <- function(folder) {
-      if (!dir.exists(folder)) return(NA_real_)
+      if (length(list.files(folder, "\\.la[sz]$")) == 0) return(NA_real_)
       sum(lidR::readLAScatalog(folder)@data$Number.of.point.records)
     }
-    n_before <- count_points(backup)
+    n_before <- count_points(fmpath_unfiltered)
     n_after <- count_points(fmpath_cls)
     utils::write.csv(
       data.frame(n_unfiltered = n_before, n_filtered = n_after, n_removed = n_before - n_after),
