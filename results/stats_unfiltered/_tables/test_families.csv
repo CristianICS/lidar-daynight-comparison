@@ -1,0 +1,6 @@
+"Family","Tests","Sig. (uncorr.)","Sig. (Bonf.)","Sig. (BH)","Night > day (BH)","Day > night (BH)"
+"detection (n_pnts_last > 0)",22,10,4,9,NA,NA
+"magnitude: intensity_avg",38,15,11,13,13,0
+"magnitude: prop_last_incoherent",24,5,1,1,1,0
+"magnitude: rmse_last",35,11,4,9,4,5
+"Total",119,41,20,32,NA,NA

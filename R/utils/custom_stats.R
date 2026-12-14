@@ -297,3 +297,52 @@ filter_target_stats_within_aoi <- function(
 
   dplyr::semi_join(target_stats, inside_df, by = c("layer", "pnt_id"))
 }
+
+# Drop the targets without any point (of any class) inside the buffer in the day
+# or night mission of a site and height. They are gaps in the flight coverage,
+# so counting them as non-detections would be wrong. The target is removed from
+# both missions. Coverage is read from the `bytarget_<class>_buf<N>cm.csv` files
+# (all the points, `targetStats(ground_filter = FALSE)`).
+filter_covered_pairs <- function(target_stats, stats_table, areas, buffer_m = 0.5) {
+  pattern <- sprintf("^bytarget_(?!gf_).*_buf%dcm\\.csv$", round(buffer_m * 100))
+  in_areas <- stats_table$site %in% areas
+  files <- stats_table[in_areas & grepl(pattern, stats_table$stat, perl = TRUE), ]
+
+  target_missions <- unique(stats_table$path[
+    in_areas & grepl("^bytarget_gf_", stats_table$stat)
+  ] |> dirname())
+  no_coverage <- setdiff(target_missions, dirname(files$path))
+  if (length(no_coverage) > 0L) {
+    stop(
+      "Missing all-points target stats in: ", paste(no_coverage, collapse = ", "),
+      ". Rerun R/compute_stats.R for these missions.",
+      call. = FALSE
+    )
+  }
+
+  gaps <- dplyr::bind_rows(lapply(seq_len(nrow(files)), function(i) {
+    d <- utils::read.csv(file.path(SDIR, files$path[i]))
+    ids <- d$pnt_id[d$n_pnts == 0]
+    data.frame(
+      layer = rep(files$site[i], length(ids)),
+      height = rep(sub("^.*_", "", files$mission[i]), length(ids)),
+      pnt_id = ids
+    )
+  })) |>
+    dplyr::distinct()
+
+  key <- function(d) paste(d$layer, d$height, d$pnt_id)
+  is_gap <- key(target_stats) %in% key(gaps)
+
+  if (any(is_gap)) {
+    dropped <- unique(data.frame(
+      layer = target_stats$layer[is_gap],
+      height = as.character(target_stats$height[is_gap]),
+      pnt_id = target_stats$pnt_id[is_gap]
+    ))
+    message("Targets without coverage in one of the paired missions (excluded):")
+    message(paste(utils::capture.output(print(dropped, row.names = FALSE)), collapse = "\n"))
+  }
+
+  target_stats[!is_gap, ]
+}

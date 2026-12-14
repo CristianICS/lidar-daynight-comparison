@@ -23,9 +23,13 @@ args <- args[!is_targets]
 targets_only <- "--targets-only" %in% args
 args <- args[args != "--targets-only"]
 
+# Optional flag to classify the ground after removing the isolated noise points
+outlier_filter <- "--outlier-filter" %in% args
+args <- args[args != "--outlier-filter"]
+
 if (!length(args) %in% c(5, 6)) {
   stop(
-    "Usage: Rscript compute_stats.R <point_clouds_dir> <time> <height> <area> <buffer_m> [epsg] [--folder=<name>] [--targets=<layer>] [--targets-only]",
+    "Usage: Rscript compute_stats.R <point_clouds_dir> <time> <height> <area> <buffer_m> [epsg] [--folder=<name>] [--targets=<layer>] [--targets-only] [--outlier-filter]",
     "\nExample: Rscript <script>.R \"W/pclouds\" day 100 alfred 0.5",
     "\nExample: Rscript <script>.R \"W/pclouds\" night 100 encinacorba_hillside 0.5 32630",
     "\nExample: Rscript <script>.R \"W/pclouds\" day 100 alfred 0.5 --folder=custom_name",
@@ -145,7 +149,40 @@ if (!targets_only) {
 
 # Ground classification
 # ------------------------------------------------------------------------------
-fmpath_cls <- groundClassification(fmpath_retiled, overwrite=FALSE)
+if (outlier_filter) {
+  fmpath_cls <- file.path(fmpath_retiled, "cls")
+  backup <- file.path(fmpath_retiled, "cls_unfiltered")
+  # Written when the classification ends. Without it, the classified files are
+  # unfiltered or incomplete
+  marker <- file.path(fmpath_cls, "outlier_filter_done.csv")
+
+  if (!file.exists(marker)) {
+    # Keep the classification without the filter
+    if (dir.exists(fmpath_cls) && !dir.exists(backup)) {
+      if (!file.rename(fmpath_cls, backup)) stop("Could not rename: ", fmpath_cls)
+    }
+
+    groundClassification(fmpath_retiled, overwrite = TRUE, outlier_filter = TRUE)
+
+    count_points <- function(folder) {
+      if (!dir.exists(folder)) return(NA_real_)
+      sum(lidR::readLAScatalog(folder)@data$Number.of.point.records)
+    }
+    n_before <- count_points(backup)
+    n_after <- count_points(fmpath_cls)
+    utils::write.csv(
+      data.frame(n_unfiltered = n_before, n_filtered = n_after, n_removed = n_before - n_after),
+      marker,
+      row.names = FALSE
+    )
+  } else {
+    message("Using the existing filtered classification.")
+  }
+
+  file.copy(marker, file.path(STATSPATH, "outlier_filter.csv"), overwrite = TRUE)
+} else {
+  fmpath_cls <- groundClassification(fmpath_retiled, overwrite=FALSE)
+}
 
 # Compute ground reference statistics for each ground reference target
 # ------------------------------------------------------------------------------
@@ -157,6 +194,19 @@ targetStats(
   targets_layer,
   buffer_m = buffer_m,
   out_folder = STATSPATH
+)
+
+# Same metrics with all the points. Only used to know which targets have data:
+# a target without any point was not covered by the flight
+targetStats(
+  fmpath_cls,
+  GRPATH,
+  "Height",
+  "Code",
+  targets_layer,
+  buffer_m = buffer_m,
+  out_folder = STATSPATH,
+  ground_filter = FALSE
 )
 
 # Remove all objects from the global environment and release unused memory

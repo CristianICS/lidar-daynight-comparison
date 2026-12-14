@@ -101,7 +101,16 @@ for (out_file in names(roi_stat_groups)) {
 # Restricted to the common AOI: targets outside it are not covered by every
 # mission, so they would bias the box plots and count as non-detections
 target_stats_long <- load_target_stats(stats_table, areas) |>
-  filter_target_stats_within_aoi(areas, AOIPATH, GRPATH, target_classes)
+  filter_target_stats_within_aoi(areas, AOIPATH, GRPATH, target_classes) |>
+  filter_covered_pairs(stats_table, areas)
+
+# S1 dense-treed: unreliable GNSS heights (survey block without a stable fix).
+# Kept for detection and intensity, which do not use the reference height.
+target_stats_long <- target_stats_long |>
+  dplyr::filter(!(
+    layer == "encinacorba_hillside" & class == "dense_treed" &
+      statistic %in% c("rmse_last", "bias_last", "prop_last_incoherent")
+  ))
 
 # Create target mission site stats - violin plots (deprecated)
 #
@@ -176,7 +185,8 @@ target_stats_in_aoi <- filter_target_stats_within_aoi(
   AOIPATH,
   GRPATH,
   target_classes
-)
+) |>
+  filter_covered_pairs(stats_table, areas)
 
 buffer_na_stats <- target_stats_in_aoi |>
   dplyr::group_by(layer, time, height, class, buffer_m) |>

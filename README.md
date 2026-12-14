@@ -156,7 +156,7 @@ Notes:
 
 ### Encinacorba scenery (S2)
 
-* Coordinate reference system: `EPSG:32620`
+* Coordinate reference system: `EPSG:32630`
 * Heights: ellipsoidal
 * Flight speed: 3.1 m/s
 
@@ -273,6 +273,10 @@ Optional, only for `compute_stats.R`. Layer of `ground_reference_targets.gpkg` w
 
 Optional, only for `compute_stats.R`. Skip the ROI-level statistics and recompute only the target-level ones.
 
+`--outlier-filter`
+
+Optional, only for `compute_stats.R`. Remove isolated noise points with `lidR::ivf(res = 5, n = 2)` before the ground classification. Low noise points, frequent in daytime flights, can displace the initial PTD surface and leave large areas without ground. The previous classification is kept in `retiled/cls_unfiltered`, and the number of points removed is saved in `outlier_filter.csv`. Use it for all the missions or for none.
+
 ### Workflow steps
 
 For each mission, `compute_stats.R` performs the following steps:
@@ -298,13 +302,15 @@ results/
             ├── roi_stats.csv
             ├── roi_stats.gpkg
             ├── byclass_gf_bf<buffer_m>cm.csv
+            ├── outlier_filter.csv
+            ├── bytarget_<cls_name>_bf<buffer_m>cm.csv
             ├── bytarget_gf_<cls_name>_bf<buffer_m>cm.csv
             └── bytarget_gf_<cls_name>_bf<buffer_m>cm.gpkg
 ```
 
 The ROI-level metrics are stored as a `csv` and `gpkg`, linked to the AOI that was used in the last one.
 
-For the target-level metrics, there is one file per radius buffer and class included in the targets (see section [Target-level metrics](#target-level-metrics)). A GeoPackage file is created for each target class. It contains the target-level metrics and the corresponding geometries. A final `byclass_gf` file is computed aggregating the errors from the targets of each class.
+For the target-level metrics, there is one file per radius buffer and class included in the targets (see section [Target-level metrics](#target-level-metrics)). A GeoPackage file is created for each target class. It contains the target-level metrics and the corresponding geometries. The files without `gf` use all the points instead of the ground points: they identify the targets without any point, which are excluded from the day/night pair because the flight did not cover them. A final `byclass_gf` file is computed aggregating the errors from the targets of each class.
 
 ### Render the reports
 
@@ -485,8 +491,6 @@ September, 2025
 
 * Add peer-reviewed references on atmospheric effects on LiDAR intensity.
 * Add met station characteristics
-* Figure not regenerated: rerun compute_graphics.R
-* encinacorba_scenery: night_75 and night_100 have identical cleaned densities. One of them probably comes from the wrong point cloud.
 * quinces night_75: clean density it's very low (279 pts/m², against 1599 for day_75 and 1207 for night_100). This may be a partial flight or a processing problem worth checking.
 
 ## References

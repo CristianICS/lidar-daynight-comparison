@@ -37,7 +37,16 @@ stats_table <- data.frame(
 # they would show up as spurious day-only/night-only detections. Drop them
 # before any test.
 target_stats_long <- load_target_stats(stats_table, areas) |>
-  filter_target_stats_within_aoi(areas, AOIPATH, GRPATH, target_classes)
+  filter_target_stats_within_aoi(areas, AOIPATH, GRPATH, target_classes) |>
+  filter_covered_pairs(stats_table, areas)
+
+# S1 dense-treed: unreliable GNSS heights (survey block without a stable fix).
+# Kept for detection and intensity, which do not use the reference height.
+target_stats_long <- target_stats_long |>
+  dplyr::filter(!(
+    layer == "encinacorba_hillside" & class == "dense_treed" &
+      statistic %in% c("rmse_last", "bias_last", "prop_last_incoherent")
+  ))
 
 # Proxy metric per day/night hypothesis (see README "Expected differences").
 # `n_pnts` is not tested: `targetStats()` runs on ground-classified points
