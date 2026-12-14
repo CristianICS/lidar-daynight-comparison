@@ -68,6 +68,7 @@ Notes:
 * The 75 m and 100 m daytime flights at Quinces were flown during the same mission.
 * The original 100 m nighttime flight was unavailable for processing and was recollected in August 2025.
 * 100 and 75 nighttime flights were reprocessed to obtain ellipsoidal heights.
+* The 100 m nighttime point cloud is in NAD83(CSRS), like the targets. The other five are in ITRF/WGS84, about 1.35 m north, 0.31 m west and 1.13 m below. Their target statistics use the layer `quinces_itrf`.
 
 ### Alfred bog
 
@@ -263,6 +264,14 @@ Chunk edge length, in metres, used to retile the mission point cloud.
 `--folder=<name>`
 
 Optional. Name of the mission folder inside `point_clouds_dir`, for folders that do not follow the `<time>_<height>` format. If omitted, `<time>_<height>` is used. It only changes where the point clouds are read from: results are still stored under `<time>_<height>`. Use the same value in `define_grid_size.R` and `compute_stats.R`.
+
+`--targets=<layer>`
+
+Optional, only for `compute_stats.R`. Layer of `ground_reference_targets.gpkg` with the targets. If omitted, the layer named `<area>` is used. Use `--targets=quinces_itrf` for all the Quinces missions except `night_100`: their point clouds are in ITRF/WGS84, whereas the `quinces` targets are in NAD83(CSRS). The layer is created with `R/add_quinces_itrf_targets.R`.
+
+`--targets-only`
+
+Optional, only for `compute_stats.R`. Skip the ROI-level statistics and recompute only the target-level ones.
 
 ### Workflow steps
 

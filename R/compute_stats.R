@@ -11,9 +11,21 @@ pc_folder <- if (any(is_folder)) sub(folder_flag, "", args[is_folder][1]) else N
 if (identical(pc_folder, "")) stop("Empty --folder value.", call. = FALSE)
 args <- args[!is_folder]
 
+# Optional layer with the ground reference targets. Defaults to <area>.
+# Needed when the point cloud and the targets are in different reference frames
+targets_flag <- "^--targets="
+is_targets <- grepl(targets_flag, args)
+targets_layer <- if (any(is_targets)) sub(targets_flag, "", args[is_targets][1]) else NULL
+if (identical(targets_layer, "")) stop("Empty --targets value.", call. = FALSE)
+args <- args[!is_targets]
+
+# Optional flag to skip the global statistics
+targets_only <- "--targets-only" %in% args
+args <- args[args != "--targets-only"]
+
 if (!length(args) %in% c(5, 6)) {
   stop(
-    "Usage: Rscript compute_stats.R <point_clouds_dir> <time> <height> <area> <buffer_m> [epsg] [--folder=<name>]",
+    "Usage: Rscript compute_stats.R <point_clouds_dir> <time> <height> <area> <buffer_m> [epsg] [--folder=<name>] [--targets=<layer>] [--targets-only]",
     "\nExample: Rscript <script>.R \"W/pclouds\" day 100 alfred 0.5",
     "\nExample: Rscript <script>.R \"W/pclouds\" night 100 encinacorba_hillside 0.5 32630",
     "\nExample: Rscript <script>.R \"W/pclouds\" day 100 alfred 0.5 --folder=custom_name",
@@ -98,6 +110,12 @@ AOIPATH <- file.path(ROOT, "data/metadata/flights_common_aoi.gpkg")
 # Ground reference path
 gr_fname <- "ground_reference_targets.gpkg"
 GRPATH <- file.path(ROOT, "data/metadata", gr_fname)
+if (is.null(targets_layer)) targets_layer <- area
+# `openSpatial()` falls back to the first layer if the name does not exist
+if (!targets_layer %in% sf::st_layers(GRPATH)$name) {
+  stop("Targets layer '", targets_layer, "' not found in ", GRPATH, call. = FALSE)
+}
+message("Targets layer: ", targets_layer)
 
 # Folder to store the computed stats
 STATSPATH <- openStatsFolder(ROOT, area, time, height)
@@ -121,7 +139,9 @@ if (!is.null(epsg)) {
 
 # Compute global statistics within the AOI region
 # ------------------------------------------------------------------------------
-globalStats(fmpath_retiled, AOIPATH, STATSPATH, layer_name = aoi_layer)
+if (!targets_only) {
+  globalStats(fmpath_retiled, AOIPATH, STATSPATH, layer_name = aoi_layer)
+}
 
 # Ground classification
 # ------------------------------------------------------------------------------
@@ -134,7 +154,7 @@ targetStats(
   GRPATH,
   "Height",
   "Code",
-  area,
+  targets_layer,
   buffer_m = buffer_m,
   out_folder = STATSPATH
 )
