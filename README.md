@@ -455,7 +455,6 @@ September, 2025
 
 * The first flight failed because the camera was not turned on.
 * RTK data were collected.
-* TODO: Add the pole height correction of 1.8 m to the RTK data.
 * The 40 m, 75 m, and 100 m flights were flown at 3.1 m/s.
 * The 40 m, 75 m, and 100 m flights were completed with one set of batteries.
 
