@@ -1,7 +1,7 @@
 "Site","Altitude (m)","Median bias day (m)","Median bias night (m)","Median RMSE day (m)","Median RMSE night (m)"
 "Alfred",40,0,0.1,0.11,0.15
 "Alfred",75,0,0.11,0.17,0.18
-"Alfred",100,0.1,5.56,0.27,5.56
+"Alfred",100,0.1,0.09,0.27,0.16
 "Alfred LOff",100,0.02,0.04,0.11,0.11
 "Quinces",40,-1.11,-1.1,1.11,1.1
 "Quinces",75,-1.17,-1.08,1.17,1.08

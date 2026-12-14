@@ -98,7 +98,10 @@ for (out_file in names(roi_stat_groups)) {
   )
 }
 
-target_stats_long <- load_target_stats(stats_table, areas)
+# Restricted to the common AOI: targets outside it are not covered by every
+# mission, so they would bias the box plots and count as non-detections
+target_stats_long <- load_target_stats(stats_table, areas) |>
+  filter_target_stats_within_aoi(areas, AOIPATH, GRPATH, target_classes)
 
 # Create target mission site stats - violin plots (deprecated)
 #
@@ -150,18 +153,9 @@ for (stat_name in names(hypothesis_labels)) {
 # Ground detection by class. Ground counts saturate at ~12-13 per buffer, so
 # a count boxplot would only show whether ground was reached; this plots that
 # directly (share of targets with n_pnts_last > 0), matching the McNemar
-# detection test in compute_inference.R. Restricted to the common AOI so
-# uncovered targets do not count as non-detections.
-target_detection_long <- filter_target_stats_within_aoi(
-  target_stats_long,
-  areas,
-  AOIPATH,
-  GRPATH,
-  target_classes
-)
-
+# detection test in compute_inference.R.
 save_custom_plot(
-  make_target_detection_plot(target_detection_long),
+  make_target_detection_plot(target_stats_long),
   file.path(OUTDIR, "target_ground_detection_by_class.png"),
   width = 12,
   height = 9
@@ -202,5 +196,3 @@ save_custom_plot(
   width = 12,
   height = 9
 )
-
-
