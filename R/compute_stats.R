@@ -184,9 +184,13 @@ if (outlier_filter) {
       if (lidR::is.empty(las)) return(NULL)
       las <- lidR::classify_noise(las, lidR::ivf(res = 5, n = 2))
       las <- lidR::filter_poi(las, Classification != 18L)
+      # Sparse edge tiles can be all noise: skip them
+      if (lidR::is.empty(las)) return(NULL)
       las <- lidR::classify_ground(las, lidR::ptd(res = 20))
       # Drop the buffer points
-      lidR::filter_poi(las, buffer == 0)
+      las <- lidR::filter_poi(las, buffer == 0)
+      if (lidR::is.empty(las)) return(NULL)
+      las
     }
     message("Starting filtered ground classification...")
     lidR::catalog_apply(
