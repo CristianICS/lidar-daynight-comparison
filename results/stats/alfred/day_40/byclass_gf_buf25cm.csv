@@ -1,0 +1,4 @@
+"class","buffer_m","n_targets","n_targets_with_last","n_pnts_last","sum_errs_last","sum_errs_last_sq","rmse_last","bias_last"
+"shrub",0.25,10,0,0,0,0,NA,NA
+"open_treed",0.25,47,20,69,-39.1716048273358,41.7719765905646,0.778068740588289,-0.567704417787475
+"dense_treed",0.25,31,0,0,0,0,NA,NA
