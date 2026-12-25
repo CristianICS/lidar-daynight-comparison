@@ -27,9 +27,29 @@ args <- args[args != "--targets-only"]
 outlier_filter <- "--outlier-filter" %in% args
 args <- args[args != "--outlier-filter"]
 
+# Optional folder (inside `retiled`) for the filtered classification. Used to
+# classify again when the existing folder is wrong and cannot be deleted.
+# Defaults to the newest complete `cls_filtered*` folder, or `cls_filtered`
+cls_flag <- "^--cls-folder="
+is_cls <- grepl(cls_flag, args)
+cls_folder <- if (any(is_cls)) sub(cls_flag, "", args[is_cls][1]) else NULL
+if (identical(cls_folder, "")) stop("Empty --cls-folder value.", call. = FALSE)
+if (!is.null(cls_folder) && !outlier_filter) {
+  stop("--cls-folder needs --outlier-filter.", call. = FALSE)
+}
+args <- args[!is_cls]
+
+# Optional folder for the statistics, relative to the project. Defaults to
+# results/stats
+stats_flag <- "^--stats-dir="
+is_stats <- grepl(stats_flag, args)
+stats_dir <- if (any(is_stats)) sub(stats_flag, "", args[is_stats][1]) else NULL
+if (identical(stats_dir, "")) stop("Empty --stats-dir value.", call. = FALSE)
+args <- args[!is_stats]
+
 if (!length(args) %in% c(5, 6)) {
   stop(
-    "Usage: Rscript compute_stats.R <point_clouds_dir> <time> <height> <area> <buffer_m> [epsg] [--folder=<name>] [--targets=<layer>] [--targets-only] [--outlier-filter]",
+    "Usage: Rscript compute_stats.R <point_clouds_dir> <time> <height> <area> <buffer_m> [epsg] [--folder=<name>] [--targets=<layer>] [--targets-only] [--outlier-filter] [--cls-folder=<name>] [--stats-dir=<dir>]",
     "\nExample: Rscript <script>.R \"W/pclouds\" day 100 alfred 0.5",
     "\nExample: Rscript <script>.R \"W/pclouds\" night 100 encinacorba_hillside 0.5 32630",
     "\nExample: Rscript <script>.R \"W/pclouds\" day 100 alfred 0.5 --folder=custom_name",
@@ -122,7 +142,14 @@ if (!targets_layer %in% sf::st_layers(GRPATH)$name) {
 message("Targets layer: ", targets_layer)
 
 # Folder to store the computed stats
-STATSPATH <- openStatsFolder(ROOT, area, time, height)
+if (is.null(stats_dir)) {
+  STATSPATH <- openStatsFolder(ROOT, area, time, height)
+} else {
+  STATSPATH <- file.path(ROOT, stats_dir, area, mission_folder)
+  dir.create(STATSPATH, recursive = TRUE, showWarnings = FALSE)
+  if (!dir.exists(STATSPATH)) stop("Could not create: ", STATSPATH, call. = FALSE)
+}
+message("Stats folder: ", STATSPATH)
 
 # Retile mission laz files
 # ------------------------------------------------------------------------------
@@ -149,23 +176,32 @@ if (!targets_only) {
 
 # Ground classification
 # ------------------------------------------------------------------------------
+count_points <- function(folder) {
+  if (length(list.files(folder, "\\.la[sz]$")) == 0) return(NA_real_)
+  sum(lidR::readLAScatalog(folder)@data$Number.of.point.records)
+}
+
 if (outlier_filter) {
   # The filtered classification is written in its own folder. Nothing is renamed
   # or deleted, because the network drives may only allow creating files
-  fmpath_cls <- file.path(fmpath_retiled, "cls_filtered")
-  fmpath_unfiltered <- file.path(fmpath_retiled, "cls")
   # Written when the classification ends. Without it, the classified files are
   # incomplete
   marker_name <- "outlier_filter_done.csv"
 
-  # Previous layout: filtered files in `cls`, unfiltered ones in `cls_unfiltered`
-  if (dir.exists(file.path(fmpath_retiled, "cls_unfiltered"))) {
-    fmpath_unfiltered <- file.path(fmpath_retiled, "cls_unfiltered")
+  if (is.null(cls_folder)) {
+    # The newest complete folder: `cls` (previous layout, filtered files in `cls`
+    # and unfiltered ones in `cls_unfiltered`), `cls_filtered`, `cls_filtered_2`...
+    found <- list.dirs(fmpath_retiled, full.names = FALSE, recursive = FALSE)
+    found <- found[grepl("^cls_filtered(_[0-9]+)?$", found)]
+    rank <- suppressWarnings(as.numeric(sub("^cls_filtered_?", "", found)))
+    found <- found[order(ifelse(is.na(rank), 1, rank))]
+    done <- c("cls", found)
+    done <- done[file.exists(file.path(fmpath_retiled, done, marker_name))]
+    cls_folder <- if (length(done) > 0) tail(done, 1) else "cls_filtered"
   }
-  if (file.exists(file.path(fmpath_retiled, "cls", marker_name))) {
-    fmpath_cls <- file.path(fmpath_retiled, "cls")
-  }
+  fmpath_cls <- file.path(fmpath_retiled, cls_folder)
   marker <- file.path(fmpath_cls, marker_name)
+  message("Filtered classification folder: ", fmpath_cls)
 
   if (!file.exists(marker)) {
     dir.create(fmpath_cls, showWarnings = FALSE)
@@ -193,18 +229,42 @@ if (outlier_filter) {
       las
     }
     message("Starting filtered ground classification...")
-    lidR::catalog_apply(
-      ctg,
-      classify_chunk,
-      .options = list(need_buffer = TRUE, automerge = TRUE)
+    # When a chunk fails (except the first one), lidR only prints a message and
+    # returns the partial output. Catch it, so the marker is not written
+    chunk_failed <- FALSE
+    withCallingHandlers(
+      lidR::catalog_apply(
+        ctg,
+        classify_chunk,
+        .options = list(need_buffer = TRUE, automerge = TRUE)
+      ),
+      message = function(m) {
+        if (grepl("error occurred when processing the chunk", conditionMessage(m))) {
+          chunk_failed <<- TRUE
+        }
+      }
     )
-
-    count_points <- function(folder) {
-      if (length(list.files(folder, "\\.la[sz]$")) == 0) return(NA_real_)
-      sum(lidR::readLAScatalog(folder)@data$Number.of.point.records)
+    if (chunk_failed) {
+      stop(
+        "A chunk failed: the filtered classification is incomplete. It is in ",
+        fmpath_cls, ". Classify again into a new folder (--cls-folder).",
+        call. = FALSE
+      )
     }
-    n_before <- count_points(fmpath_unfiltered)
+
+    # The filter reads the retiled files, so they are the reference count
+    n_before <- count_points(fmpath_retiled)
     n_after <- count_points(fmpath_cls)
+    # The filter removes isolated points only (below 0.01 % in every complete
+    # mission): stop when more than 1 % is missing
+    if (is.na(n_after) || n_after > n_before || (n_before - n_after) / n_before > 0.01) {
+      stop(
+        "The filtered classification has ", n_after, " of ", n_before,
+        " points: it is incomplete. It is in ", fmpath_cls,
+        ". Classify again into a new folder (--cls-folder).",
+        call. = FALSE
+      )
+    }
     utils::write.csv(
       data.frame(n_unfiltered = n_before, n_filtered = n_after, n_removed = n_before - n_after),
       marker,
@@ -217,6 +277,29 @@ if (outlier_filter) {
   file.copy(marker, file.path(STATSPATH, "outlier_filter.csv"), overwrite = TRUE)
 } else {
   fmpath_cls <- groundClassification(fmpath_retiled, overwrite=FALSE)
+  # lidR drops the points on the maximum X and Y of each tile (it takes them as
+  # buffer), so a complete classification has slightly fewer points (0.0017 % in
+  # S1 night 40 m). A larger difference means that it was interrupted, or that
+  # lidR returned a partial output
+  n_retiled <- count_points(fmpath_retiled)
+  n_cls <- count_points(fmpath_cls)
+  if (is.na(n_cls) || n_cls > n_retiled || (n_retiled - n_cls) / n_retiled > 1e-4) {
+    stop(
+      "The classification in ", fmpath_cls, " has ", n_cls, " points, but the ",
+      "retiled files have ", n_retiled, ". It is incomplete, or it comes from ",
+      "other files.",
+      call. = FALSE
+    )
+  }
+  message("Classified points: ", n_cls, " of ", n_retiled)
+
+  # Tiles without a classified file, too small to exceed the tolerance
+  tiles <- sub("\\.la[sz]$", "", list.files(fmpath_retiled, "\\.la[sz]$"))
+  cls_tiles <- sub("_ground\\.la[sz]$", "", list.files(fmpath_cls, "\\.la[sz]$"))
+  missing_tiles <- setdiff(tiles, cls_tiles)
+  if (length(missing_tiles) > 0) {
+    message("Tiles without classified file: ", paste(missing_tiles, collapse = ", "))
+  }
 }
 
 # Compute ground reference statistics for each ground reference target

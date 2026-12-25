@@ -62,10 +62,23 @@ cls_path <- file.path(
   paste(time, height, sep = "_"),
   "retiled/cls"
 )
-# Use the classification without noise points (--outlier-filter) if it exists
-cls_filtered <- file.path(dirname(cls_path), "cls_filtered")
-if (file.exists(file.path(cls_filtered, "outlier_filter_done.csv"))) {
-  cls_path <- cls_filtered
+# Use the classification without noise points (--outlier-filter) if it exists:
+# the newest complete one (cls_filtered, cls_filtered_2...), as compute_stats.R
+cls_filtered <- list.dirs(
+    dirname(cls_path),
+    full.names = TRUE,
+    recursive = FALSE
+)
+filtered_versions <- grepl("^cls_filtered(_[0-9]+)?$", basename(cls_filtered))
+cls_filtered <- cls_filtered[filtered_versions]
+versions <- as.numeric(sub("^cls_filtered_?", "", basename(cls_filtered)))
+cls_rank <- suppressWarnings(versions)
+cls_filtered <- cls_filtered[order(ifelse(is.na(cls_rank), 1, cls_rank))]
+cls_filtered <- cls_filtered[
+    file.exists(file.path(cls_filtered, "outlier_filter_done.csv"))
+]
+if (length(cls_filtered) > 0) {
+  cls_path <- tail(cls_filtered, 1)
 }
 
 if (!dir.exists(cls_path)) {
