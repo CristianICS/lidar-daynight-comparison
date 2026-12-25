@@ -11,6 +11,10 @@ source(file.path(ROOT, "R", "utils", "custom_plots.R"))
 # Stats directory: current mission statistics
 SDIR <- file.path(ROOT, "results", "stats")
 
+# Statistics of the ground classification without the noise filter, only used to
+# show the effect of the filter on ground detection
+SDIR_UNFILTERED <- file.path(ROOT, "results", "stats_unfiltered")
+
 # Directory to export the graphics
 OUTDIR <- file.path(SDIR, "_graphics")
 
@@ -29,15 +33,6 @@ areas <- c(
   "encinacorba_scenery"
 )
 
-# Produce a table containing all the available statistics per mission
-stats_files <- list.files(SDIR, "*.csv$", recursive=TRUE)
-stats_table <- data.frame(
-  site = dirname(dirname(stats_files)),
-  mission = basename(dirname(stats_files)),
-  stat = basename(stats_files),
-  path = stats_files
-)
-
 # 3.1 Whole-mission (ROI) stats by site - barplots ---------------------------
 # Unlike the target stats (3.2/3.3), these are computed once per mission
 # over the full common AOI, not per ground-reference point, so there is a
@@ -53,10 +48,9 @@ stats_table <- data.frame(
 #     returns), a coarse proxy for canopy penetration at the whole-mission
 #     scale, complementing the per-class returns seen in 3.2. Computed over
 #     the points that are neither duplicated nor below zero height (the
-#     `*_clean` columns of roi_stats.csv), so these artifacts are counted
+#     `*_clean` columns of roi_stats), so these artifacts are counted
 #     only in their own quality metrics.
-global_stats_long <- load_global_stats(stats_table, areas, "roi_stats.csv")
-global_stats_long <- add_roi_area_m2(global_stats_long, stats_table, areas, "roi_stats.csv")
+global_stats_long <- load_global_stats(areas)
 
 roi_stat_groups <- list(
   "global_stats.png" = c(
@@ -100,9 +94,9 @@ for (out_file in names(roi_stat_groups)) {
 
 # Restricted to the common AOI: targets outside it are not covered by every
 # mission, so they would bias the box plots and count as non-detections
-target_stats_long <- load_target_stats(stats_table, areas) |>
+target_stats_long <- load_target_stats(areas) |>
   filter_target_stats_within_aoi(areas, AOIPATH, GRPATH, target_classes) |>
-  filter_covered_pairs(stats_table, areas)
+  filter_covered_pairs(areas)
 
 # S1 dense-treed: unreliable GNSS heights (survey block without a stable fix).
 # Kept for detection and intensity, which do not use the reference height.
@@ -130,8 +124,8 @@ target_stats_long <- target_stats_long |>
 # height is visible within the same plot. Proxy metric used per hypothesis
 # (see README "Expected differences"):
 #   * Higher backscatter intensity      -> intensity_avg
-#   * More ground returns under veg.    -> ground detection (n_pnts_last > 0),
-#     plotted separately below
+#   * More ground returns under veg.    -> targets without ground
+#     (n_pnts_last == 0), plotted separately below
 #   * Data quality across altitude      -> rmse_last
 #   * Higher SNR / less solar noise     -> prop_last_incoherent (proxy: no
 #     direct SNR metric is computed anywhere in the pipeline)
@@ -159,13 +153,23 @@ for (stat_name in names(hypothesis_labels)) {
   )
 }
 
-# Ground detection by class. Ground counts saturate at ~12-13 per buffer, so
-# a count boxplot would only show whether ground was reached; this plots that
-# directly (share of targets with n_pnts_last > 0), matching the McNemar
-# detection test in compute_inference.R.
+# Daytime targets without ground, before and after the noise filter. With the
+# filter, ground detection is ~100% everywhere, so the informative comparison is
+# the effect of the filter. The coverage is read from the filtered statistics in
+# both cases, so both versions compare the same targets.
+target_stats_unfiltered <- load_target_stats(areas, sdir = SDIR_UNFILTERED) |>
+  filter_target_stats_within_aoi(areas, AOIPATH, GRPATH, target_classes) |>
+  filter_covered_pairs(areas)
+
+filter_effect_stats <- dplyr::bind_rows(
+  without = target_stats_unfiltered,
+  with = target_stats_long,
+  .id = "filter"
+)
+
 save_custom_plot(
-  make_target_detection_plot(target_stats_long),
-  file.path(OUTDIR, "target_ground_detection_by_class.png"),
+  make_missing_ground_filter_plot(filter_effect_stats),
+  file.path(OUTDIR, "target_missing_ground_filter_effect.png"),
   width = 12,
   height = 9
 )
@@ -178,7 +182,7 @@ save_custom_plot(
 # R/common_aoi.R) can never intersect a LAS point regardless of buffer
 # size, so they are dropped first to avoid confounding the buffer effect
 # with out-of-coverage points.
-target_stats_wide <- load_target_stats_wide(stats_table, areas)
+target_stats_wide <- load_target_stats_wide(areas)
 target_stats_in_aoi <- filter_target_stats_within_aoi(
   target_stats_wide,
   areas,
@@ -186,7 +190,7 @@ target_stats_in_aoi <- filter_target_stats_within_aoi(
   GRPATH,
   target_classes
 ) |>
-  filter_covered_pairs(stats_table, areas)
+  filter_covered_pairs(areas)
 
 buffer_na_stats <- target_stats_in_aoi |>
   dplyr::group_by(layer, time, height, class, buffer_m) |>
@@ -197,7 +201,7 @@ buffer_na_stats <- target_stats_in_aoi |>
     .groups = "drop"
   )
 
-# Same class x site layout as the ground detection plot above; buffer radii
+# Same class x site layout as the missing ground plot above; buffer radii
 # are stacked within each day/night bar (see make_target_na_by_buffer_plot)
 buffer_na_plot <- make_target_na_by_buffer_plot(buffer_na_stats)
 save_custom_plot(

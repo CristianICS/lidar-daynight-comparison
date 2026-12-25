@@ -1,26 +1,35 @@
-custom_add_stats <- function(folder_path, stats_stem, area_name) {
-  stats <- lidaynight:: read_one_stats_folder(folder_path, stats_stem)
-  stats$layer <- area_name
+# Mission folders of the areas whose `stats.gpkg` contains the layer. `sdir` is
+# the statistics folder, e.g. to read `results/stats_unfiltered`.
+find_missions <- function(areas, layer, sdir = SDIR) {
+  gpkgs <- Sys.glob(file.path(sdir, areas, "*", "stats.gpkg"))
+  has_layer <- vapply(gpkgs, \(f) layer %in% sf::st_layers(f)$name, logical(1))
+  if (!any(has_layer)) stop("No '", layer, "' layer found in ", sdir, call. = FALSE)
+  dirname(gpkgs[has_layer])
+}
 
-  # Stat stems must look like "bytarget_gf_<class>_buf<N>cm"; reject legacy
-  # files predating the buffer_m parameter/filename tag instead of silently
-  # coercing them.
-  class_match <- regmatches(
-    stats_stem,
-    regexec("^bytarget_gf_(.*)_buf\\d+cm$", stats_stem)
-  )[[1]]
+# Columns read from `target_stats`. The fields copied from the ground reference
+# layers are left out: their types differ between areas, so they cannot be bound.
+TARGET_STATS_COLS <- c(
+  "Code", "buffer_m", "ground_filter", "pnt_id", "n_pnts", "n_pnts_last",
+  "n_pnts_last_incoherent", "intensity_avg", "thickness", "sum_errs_last",
+  "sum_errs_last_sq", "rmse_last", "bias_last"
+)
 
-  if (length(class_match) != 2L || !"buffer_m" %in% names(stats)) {
-    stop(
-      "Legacy target stats file (missing buffer tag/column): ",
-      file.path(folder_path, paste0(stats_stem, ".csv")),
-      ". Regenerate it with the current targetStats().",
-      call. = FALSE
-    )
-  }
-
-  stats$class <- class_match[2]
-  stats
+# Read one layer of all the missions of the areas. The area name is stored in
+# the column `layer`.
+read_stats <- function(areas, layer, sdir = SDIR) {
+  lapply(find_missions(areas, layer, sdir), function(folder) {
+    stats <- lidaynight::read_one_stats_folder(folder, layer)
+    stats$layer <- basename(dirname(folder))
+    if (layer == "target_stats") {
+      # 15 significant digits: floating-point noise would break ties between
+      # equal day/night differences in the Wilcoxon test
+      stats <- stats[c("layer", "time", "height", TARGET_STATS_COLS)] |>
+        dplyr::mutate(dplyr::across(dplyr::where(is.double), \(x) signif(x, 15)))
+    }
+    stats
+  }) |>
+    dplyr::bind_rows()
 }
 
 reshape_statistics_long_custom <- function(stats_wide) {
@@ -37,95 +46,44 @@ reshape_statistics_long_custom <- function(stats_wide) {
   )
 }
 
-load_global_stats <- function(stats_table, areas, stats_filename) {
+# ROI stats in long format, with the ROI area (`area_m2`) of each mission. It is
+# needed to turn a raw point count into a point density comparable across
+# missions with differently sized ROIs.
+load_global_stats <- function(areas) {
+  stats_raw <- read_stats(areas, "roi_stats")
+  stats <- lidaynight::select_stats_columns(stats_raw, "roi_stats")
 
-  target_files <- stats_table |>
-    dplyr::filter(site %in% areas) |>
-    dplyr::filter(stat == stats_filename) |>
-    dplyr::mutate("folder_path" = file.path(SDIR, dirname(path))) |>
-    dplyr::mutate("stat_stem" = tools::file_path_sans_ext(stat))
+  # Not included in `select_stats_columns()`. `n_pnts_clean` (points neither
+  # duplicated nor below zero height) is needed by `normalize_points_by_area()`
+  # for the point density.
+  stats[c("n_pnts_clean", "layer")] <- stats_raw[c("n_pnts_clean", "layer")]
 
-  target_stats_raw <- lapply(
-    target_files$folder_path,
-    lidaynight::read_one_stats_folder,
-    target_files$stat_stem[1]
-  )
-
-  target_stats_raw <- do.call(vctrs::vec_rbind, target_stats_raw)
-  target_stats <- lidaynight::select_stats_columns(target_stats_raw, target_files$stat_stem[1])
-
-  # `select_stats_columns()` only keeps the columns lidaynight's .roi_stats
-  # mapping already knows how to rename; pnts_height_lt_q01/_q99 (the number of
-  # points below the 1st/99th height percentiles in roi_stats.csv) aren't part
-  # of that mapping, so they'd otherwise be silently dropped. Carry them through
-  # unrenamed.
-  # target_stats[c("pnts_height_q01", "pnts_height_q99")] <- target_stats_raw[c("pnts_height_q01", "pnts_height_q99")]
-
-  # Same for n_pnts_clean (points neither duplicated nor below zero height),
-  # needed by `normalize_points_by_area()` for the point density.
-  if (!"n_pnts_clean" %in% names(target_stats_raw)) {
-    stop(
-      "Missing column n_pnts_clean in ", stats_filename, ". Regenerate it ",
-      "with the current lidaynight::globalStats().",
-      call. = FALSE
-    )
-  }
-  target_stats$n_pnts_clean <- target_stats_raw$n_pnts_clean
-
-  target_stats$layer <- target_files$site
-
-  target_stats_long <- reshape_statistics_long_custom(target_stats)
-  target_stats_long
+  reshape_statistics_long_custom(stats) |>
+    dplyr::left_join(compute_roi_areas(areas), by = c("layer", "time", "height"))
 }
 
-# Each mission's `roi_stats.gpkg` (written by `lidaynight::globalStats()`
-# alongside `roi_stats.csv`) stores the very ROI polygon the stats in
-# `roi_stats.csv` were computed over. Reading it back gives the ROI area
-# (m^2) for that site/time/height, needed to turn a raw point count into a
-# point density comparable across missions with differently sized ROIs.
-compute_roi_areas <- function(stats_table, areas, stats_filename = "roi_stats.csv") {
-  roi_files <- stats_table |>
-    dplyr::filter(site %in% areas) |>
-    dplyr::filter(stat == stats_filename) |>
-    dplyr::mutate(
-      folder_path = file.path(SDIR, dirname(path)),
-      gpkg_path = file.path(folder_path, sub("\\.csv$", ".gpkg", stats_filename))
-    )
+# Area (m^2) of the ROI polygon in which the `roi_stats` of each mission were
+# computed.
+compute_roi_areas <- function(areas) {
+  lapply(find_missions(areas, "roi_stats"), function(folder) {
+    # Geodesic area (lon/lat, s2) instead of the area in the mission CRS:
+    # some Encinacorba missions are stored in EPSG:32620 (UTM 20N) although
+    # the site lies in UTM 30N, so their planar area is inflated by ~1.78x.
+    roi <- file.path(folder, "stats.gpkg") |>
+      sf::st_read(layer = "roi_stats", quiet = TRUE) |>
+      sf::st_transform(4326)
 
-  roi_areas <- Map(
-    function(folder_path, gpkg_path, site_name) {
-      metadata <- lidaynight::parse_folder_metadata(folder_path)
-      roi <- sf::st_read(gpkg_path, quiet = TRUE)
-
-      # Geodesic area (lon/lat, s2) instead of the area in the mission CRS:
-      # some Encinacorba missions are stored in EPSG:32620 (UTM 20N) although
-      # the site lies in UTM 30N, so their planar area is inflated by ~1.78x.
-      roi <- sf::st_transform(roi, 4326)
-
-      data.frame(
-        layer = site_name,
-        time = metadata$time,
-        height = metadata$height,
+    lidaynight::parse_folder_metadata(folder) |>
+      dplyr::mutate(
+        layer = basename(dirname(folder)),
         area_m2 = as.numeric(sum(sf::st_area(roi)))
       )
-    },
-    folder_path = roi_files$folder_path,
-    gpkg_path = roi_files$gpkg_path,
-    site_name = roi_files$site
-  )
-
-  do.call(vctrs::vec_rbind, roi_areas)
-}
-
-# Join each row's ROI area (m^2) onto a long-format roi_stats table by
-# (layer, time, height).
-add_roi_area_m2 <- function(stats_long, stats_table, areas, stats_filename = "roi_stats.csv") {
-  roi_areas <- compute_roi_areas(stats_table, areas, stats_filename)
-  dplyr::left_join(stats_long, roi_areas, by = c("layer", "time", "height"))
+  }) |>
+    dplyr::bind_rows()
 }
 
 # Convert the raw "Total number of points" count into a point density
-# (points / m^2) using the `area_m2` column added by `add_roi_area_m2()`,
+# (points / m^2) using the `area_m2` column added by `load_global_stats()`,
 # so the global ROI barplot compares acquisitions with differently sized
 # ROIs fairly. The density uses the clean point count (`clean_statistic`,
 # i.e. without duplicated points and points with negative heights) instead
@@ -133,7 +91,7 @@ add_roi_area_m2 <- function(stats_long, stats_table, areas, stats_filename = "ro
 # reported in the duplicate and negative-height metrics. The clean count row
 # is dropped afterwards so it isn't plotted as a statistic of its own. Left
 # untouched (including keeping `area_m2` out of the result) when `area_m2`
-# isn't present, e.g. if statistics other than roi_stats.csv are ever passed
+# isn't present, e.g. if statistics other than roi_stats are ever passed
 # in.
 normalize_points_by_area <- function(
     stats_long,
@@ -168,22 +126,11 @@ normalize_points_by_area <- function(
     dplyr::select(-area_m2, -n_clean)
 }
 
-load_target_stats_wide <- function(stats_table, areas) {
-  target_files <- stats_table |>
-    dplyr::filter(site %in% areas) |>
-    # dplyr::filter(stat == paste0("bytarget_gf_", class_optn, ".csv")) |>
-    dplyr::filter(stringr::str_detect(stat, "^bytarget_gf_")) |>
-    dplyr::mutate("folder_path" = file.path(SDIR, dirname(path))) |>
-    dplyr::mutate("stat_stem" = tools::file_path_sans_ext(stat))
-
-  target_stats <- Map(
-    custom_add_stats,
-    folder_path = target_files$folder_path,
-    stats_stem = target_files$stat_stem,
-    area_name = target_files$site
-  )
-
-  target_stats <- do.call(vctrs::vec_rbind, target_stats)
+load_target_stats_wide <- function(areas, sdir = SDIR) {
+  target_stats <- read_stats(areas, "target_stats", sdir) |>
+    dplyr::filter(ground_filter) |>
+    dplyr::select(-ground_filter) |>
+    dplyr::rename(class = Code)
 
   # `targetStats()` reports counts as 0 (not NA) when no ground last return
   # fell in the buffer, so `n_pnts_last_incoherent == 0` can mean either
@@ -199,8 +146,8 @@ load_target_stats_wide <- function(stats_table, areas) {
   target_stats
 }
 
-load_target_stats <- function(stats_table, areas, target_buffer_m = 0.5) {
-  target_stats <- load_target_stats_wide(stats_table, areas)
+load_target_stats <- function(areas, target_buffer_m = 0.5, sdir = SDIR) {
+  target_stats <- load_target_stats_wide(areas, sdir)
 
   # Some sites (e.g. quinces) were run with several buffer radii as part of
   # a buffer sensitivity test, so more than one `buffer_m` value can be
@@ -221,13 +168,13 @@ load_target_stats <- function(stats_table, areas, target_buffer_m = 0.5) {
 
 # Ground-reference targets located outside a site's common AOI (the area
 # covered by every compared mission, see R/common_aoi.R) can never
-# intersect a LAS point regardless of buffer radius. Their `.tid` (stored
-# as `pnt_id` in the target stats) is reproduced here exactly as
+# intersect a LAS point regardless of buffer radius. Their `pnt_id` is reproduced
+# here exactly as
 # `lidaynight::targetStats()` assigns it: sequential row order after
 # filtering the area's ground-reference layer to the target classes.
 # Returns both the full re-derived id set (`all_ids`) and the subset
 # inside the AOI (`inside_ids`); `all_ids` lets callers sanity-check that
-# this re-derivation actually matches the ids used in the stats files.
+# this re-derivation actually matches the ids used in the stats.
 # Areas without their own AOI and ground-reference layers reuse another
 # area's: alfred_loff covers the same area as alfred, so it uses the
 # `alfred_common` AOI and the `alfred` ground-reference targets (no
@@ -284,7 +231,7 @@ filter_target_stats_within_aoi <- function(
         "Target stats for '", area_name, "' contain pnt_id(s) not found ",
         "among its re-derived ground-reference targets: ",
         paste(unknown_ids, collapse = ", "),
-        ". The `.tid` order assumed by `get_inside_aoi_pnt_ids()` no ",
+        ". The `pnt_id` order assumed by `get_inside_aoi_pnt_ids()` no ",
         "longer matches `lidaynight::targetStats()`.",
         call. = FALSE
       )
@@ -301,17 +248,14 @@ filter_target_stats_within_aoi <- function(
 # Drop the targets without any point (of any class) inside the buffer in the day
 # or night mission of a site and height. They are gaps in the flight coverage,
 # so counting them as non-detections would be wrong. The target is removed from
-# both missions. Coverage is read from the `bytarget_<class>_buf<N>cm.csv` files
-# (all the points, `targetStats(ground_filter = FALSE)`).
-filter_covered_pairs <- function(target_stats, stats_table, areas, buffer_m = 0.5) {
-  pattern <- sprintf("^bytarget_(?!gf_).*_buf%dcm\\.csv$", round(buffer_m * 100))
-  in_areas <- stats_table$site %in% areas
-  files <- stats_table[in_areas & grepl(pattern, stats_table$stat, perl = TRUE), ]
+# both missions. Coverage is read from the rows computed with all the points
+# (`targetStats(ground_filter = FALSE)`).
+filter_covered_pairs <- function(target_stats, areas, buffer_m = 0.5) {
+  all_points <- read_stats(areas, "target_stats") |>
+    dplyr::filter(!ground_filter, abs(buffer_m - !!buffer_m) < 1e-6)
 
-  target_missions <- unique(stats_table$path[
-    in_areas & grepl("^bytarget_gf_", stats_table$stat)
-  ] |> dirname())
-  no_coverage <- setdiff(target_missions, dirname(files$path))
+  mission <- function(d) unique(paste(d$layer, d$time, d$height))
+  no_coverage <- setdiff(mission(target_stats), mission(all_points))
   if (length(no_coverage) > 0L) {
     stop(
       "Missing all-points target stats in: ", paste(no_coverage, collapse = ", "),
@@ -320,16 +264,7 @@ filter_covered_pairs <- function(target_stats, stats_table, areas, buffer_m = 0.
     )
   }
 
-  gaps <- dplyr::bind_rows(lapply(seq_len(nrow(files)), function(i) {
-    d <- utils::read.csv(file.path(SDIR, files$path[i]))
-    ids <- d$pnt_id[d$n_pnts == 0]
-    data.frame(
-      layer = rep(files$site[i], length(ids)),
-      height = rep(sub("^.*_", "", files$mission[i]), length(ids)),
-      pnt_id = ids
-    )
-  })) |>
-    dplyr::distinct()
+  gaps <- dplyr::filter(all_points, n_pnts == 0)
 
   key <- function(d) paste(d$layer, d$height, d$pnt_id)
   is_gap <- key(target_stats) %in% key(gaps)

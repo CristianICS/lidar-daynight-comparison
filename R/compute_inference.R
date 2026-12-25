@@ -24,21 +24,13 @@ SDIR <- file.path(ROOT, "results", "stats")
 AOIPATH <- file.path(ROOT, "data", "metadata", "flights_common_aoi.gpkg")
 GRPATH <- file.path(ROOT, "data", "metadata", "ground_reference_targets.gpkg")
 
-stats_files <- list.files(SDIR, "*.csv$", recursive = TRUE)
-stats_table <- data.frame(
-  site = dirname(dirname(stats_files)),
-  mission = basename(dirname(stats_files)),
-  stat = basename(stats_files),
-  path = stats_files
-)
-
 # Targets outside a site's common AOI are covered by some missions but not
 # others (the common AOI is the intersection of every mission footprint), so
 # they would show up as spurious day-only/night-only detections. Drop them
 # before any test.
-target_stats_long <- load_target_stats(stats_table, areas) |>
+target_stats_long <- load_target_stats(areas) |>
   filter_target_stats_within_aoi(areas, AOIPATH, GRPATH, target_classes) |>
-  filter_covered_pairs(stats_table, areas)
+  filter_covered_pairs(areas)
 
 # S1 dense-treed: unreliable GNSS heights (survey block without a stable fix).
 # Kept for detection and intensity, which do not use the reference height.

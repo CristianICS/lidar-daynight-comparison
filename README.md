@@ -251,7 +251,7 @@ Study area. Current options are `alfred` and `quinces`.
 
 `buffer_m`
 
-Buffer radius in meters to compute target statistics. Several radii can be computed in one run, separated by commas and inside quotes: `"0.25,0.5,0.75,1"`.
+Buffer radius in meters to compute target statistics. Several radii can be computed in one run, separated by commas and inside quotes: `"0.25,0.5,0.75,1"`. The radii not included in the run are removed from the results.
 
 `epsg`
 
@@ -287,7 +287,7 @@ Low noise points, frequent in daytime flights, can displace the initial PTD surf
 
 The classified files are stored in `retiled/cls_filtered`, inside the mission folder. The file `outlier_filter_done.csv` is written there when the classification ends. A finished classification is reused in the next runs. If a run is interrupted, the next one starts again in a new folder (`cls_filtered_2`, `cls_filtered_3`...), and the incomplete one can be deleted. `create_dsm.R` uses the same classification and stops if there is no complete one.
 
-The comparison with the unfiltered classification (`results/stats_unfiltered`) was computed with the scripts of commit `6ae95eb`.
+The comparison with the unfiltered classification (`results/stats_unfiltered`) was computed with the scripts of commit `6ae95eb`, and later converted to the same `stats.gpkg` format.
 
 Target-level statistics are computed using all ground-classified points within a 25, 50, 75 and 100 cm radius of each GNSS reference point.
 
@@ -302,22 +302,20 @@ results/
 └── stats/
     └── <area>
         └── <time>_<height>
-            ├── roi_stats.csv
-            ├── roi_stats.gpkg
-            ├── byclass_gf_buf<buffer_cm>cm.csv
-            ├── outlier_filter.csv
-            ├── byclass_buf50cm.csv
-            ├── bytarget_<cls_name>_buf50cm.csv
-            ├── bytarget_<cls_name>_buf50cm.gpkg
-            ├── bytarget_gf_<cls_name>_buf<buffer_cm>cm.csv
-            └── bytarget_gf_<cls_name>_buf<buffer_cm>cm.gpkg
+            └── stats.gpkg
 ```
 
-`outlier_filter.csv` contains the number of points before and after the noise filter, and the number of points removed.
+Each `stats.gpkg` contains three layers:
 
-The ROI-level metrics are stored as a `csv` and `gpkg`, linked to the AOI that was used in the last one.
+| Layer | Geometry | Content |
+| ----- | -------- | ------- |
+| `roi_stats` | Polygon | ROI-level metrics, linked to the AOI used to compute them. |
+| `target_stats` | Point | Target-level metrics (see section [Target-level metrics](#target-level-metrics)). |
+| `outlier_filter` | None | Number of points before and after the noise filter, and number of points removed. |
 
-For the target-level metrics, there is one file per radius buffer and class included in the targets (see section [Target-level metrics](#target-level-metrics)). A GeoPackage file is created for each target class. It contains the target-level metrics and the corresponding geometries. The files without `gf` use all the points instead of the ground points, and are only computed at 50 cm: they identify the targets without any point, which are excluded from the day/night pair because the flight did not cover them. A final `byclass_gf` file is computed aggregating the errors from the targets of each class.
+`target_stats` has one row per target, buffer radius (`buffer_m`) and point selection (`ground_filter`). The target class is in the column `Code`. The rows with `ground_filter = FALSE` use all the points instead of the ground points: the 50 cm ones identify the targets without any point, which are excluded from the day/night pair because the flight did not cover them. The buffer polygons are not stored, but can be recreated with `sf::st_buffer(x, x$buffer_m)`.
+
+Every run of `compute_stats.R` replaces the whole `target_stats` layer, so all the buffer radii must be computed in the same run.
 
 ### Render the reports
 
@@ -339,7 +337,7 @@ Two groups of statistics are computed: ROI-level LiDAR QA metrics and target-lev
 
 ### ROI-level metrics
 
-ROI-level metrics are computed with `globalStats()`. The function reads a folder of LAZ files as a `lidR` catalog, clips the data to a region of interest, computes QA metrics for each ROI, and writes the results to both `.csv` and `.gpkg` outputs.
+ROI-level metrics are computed with `globalStats()`. The function reads a folder of LAZ files as a `lidR` catalog, clips the data to a region of interest, computes QA metrics for each ROI, and writes the results to a GeoPackage layer.
 
 The main metrics are:
 
@@ -390,15 +388,7 @@ For each target buffer, the computed metrics are:
 | `rmse_last`              | RMSE of last-return heights relative to the GNSS reference height.                           |
 | `bias_last`              | Mean signed height error of last returns.                                                    |
 
-Class-level summaries are also written. These aggregate the target-level results by class and include:
-
-* Number of targets.
-* Number of targets containing last returns.
-* Total number of last returns.
-* Class-level RMSE.
-* Class-level bias.
-
-Per-target RMSE values should not be averaged directly because each target buffer can contain a different number of last returns. Instead, class-level RMSE is computed from the total sum of squared errors divided by the total number of last returns.
+Per-target RMSE values should not be averaged directly because each target buffer can contain a different number of last returns. To summarise a class, divide the total `sum_errs_last_sq` by the total `n_pnts_last` and take the square root, excluding the targets without reference height (`sum_errs_last` is `NA`).
 
 ## Statistics and inference
 

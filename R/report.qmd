@@ -40,8 +40,11 @@ ROOT <- normalizePath(file.path(fpath_dir, '..', '..'), mustWork = FALSE)
 # Stats directory: current mission statistics
 SDIR <- file.path(ROOT, "results", "stats", params$area)
 
-stats_files <- basename(list.files(SDIR, "*.csv$", recursive=TRUE))
-available_stats_files <- names(table(stats_files))
+# Folders of the missions containing the stats layer
+find_missions <- function(layer) {
+  gpkgs <- Sys.glob(file.path(SDIR, "*", "stats.gpkg"))
+  dirname(Filter(\(f) layer %in% sf::st_layers(f)$name, gpkgs))
+}
 ```
 
 ```{r save-img-fc}
@@ -68,8 +71,8 @@ save_custom_plot <- function(plot_obj, out_path) {
 #| out-width: "100%"
 #| warning: false
 
-if (!"roi_stats.csv" %in% available_stats_files) {
-  cat("There are no available ROI stats files.")
+if (length(find_missions("roi_stats")) == 0) {
+  cat("There are no available ROI stats.")
 } else {
   stats_wide <- load_all_statistics(SDIR, "roi_stats")
   stats_long <- reshape_statistics_long(stats_wide)
@@ -93,91 +96,45 @@ if (!"roi_stats.csv" %in% available_stats_files) {
 
 ## Target level metrics
 
-```{r target-metrics-fc}
+Metrics of the ground points within 50 cm of each target.
+
+```{r target-metrics}
 #| echo: false
-#| output: false
+#| results: asis
+#| warning: false
 
-process_target_metrics <- function(prefix) {
-  stats_wide <- load_all_statistics(SDIR, prefix)
-  stats_long <- reshape_statistics_long(stats_wide)
-  p <- make_violin_plot(stats_long)
-  
-  fig_dir <- file.path(params$outdir)
+target_stats <- find_missions("target_stats") |>
+  lapply(read_one_stats_folder, layer = "target_stats") |>
+  dplyr::bind_rows()
 
-  if (!dir.exists(fig_dir)) {
-    dir.create(fig_dir, recursive = TRUE)
+class_titles <- c(
+  open_treed = "Open treed",
+  dense_treed = "Dense treed",
+  shrub = "Shrub",
+  road = "Road"
+)
+
+for (cls in names(class_titles)) {
+  cat("\n\n### ", class_titles[[cls]], "\n\n", sep = "")
+
+  cls_stats <- if (nrow(target_stats) > 0) {
+    dplyr::filter(target_stats, ground_filter, abs(buffer_m - 0.5) < 1e-6, Code == cls)
+  }
+  if (is.null(cls_stats) || nrow(cls_stats) == 0) {
+    cat("There are no available stats for this class.\n\n")
+    next
   }
 
-  fig_path_svg <- file.path(fig_dir, paste0(prefix, ".svg"))
-  fig_path_png <- file.path(fig_dir, paste0(prefix, ".png"))
+  p <- select_stats_columns(cls_stats, "target_stats") |>
+    reshape_statistics_long() |>
+    make_violin_plot()
 
-  save_custom_plot(p, fig_path_svg)
-  save_custom_plot(p, fig_path_png)
-
-  knitr::include_graphics(fig_path_png)
-}
-```
-
-### Open treed
-
-```{r open-treed-metrics}
-#| echo: false
-#| fig-cap: "Open treed metrics"
-#| out-width: "100%"
-#| warning: false
-
-open_prefix <- "bytarget_gf_open_treed"
-if (!paste0(open_prefix, ".csv") %in% available_stats_files) {
-  cat("There are not available open treed stats files.")
-} else {
-  process_target_metrics(open_prefix)
-}
-```
-
-### Dense treed
-
-```{r dense-treed-metrics}
-#| echo: false
-#| fig-cap: "Dense treed metrics"
-#| out-width: "100%"
-#| warning: false
-
-dense_prefix <- "bytarget_gf_dense_treed"
-if (!paste0(dense_prefix, ".csv") %in% available_stats_files) {
-  cat("There are not available dense treed stats files.")
-} else {
-  process_target_metrics(dense_prefix)
-}
-```
-
-### Shruby areas
-
-```{r shrub-metrics}
-#| echo: false
-#| fig-cap: "Shrub metrics"
-#| out-width: "100%"
-#| warning: false
-
-shrub_prefix <- "bytarget_gf_shrub"
-if (!paste0(shrub_prefix, ".csv") %in% available_stats_files) {
-  cat("There are not available shrub stats files.")
-} else {
-  process_target_metrics(shrub_prefix)
-}
-```
-
-### Road
-
-```{r road-metrics}
-#| echo: false
-#| fig-cap: "Road metrics"
-#| out-width: "100%"
-#| warning: false
-
-road_prefix <- "bytarget_gf_road"
-if (!paste0(road_prefix, ".csv") %in% available_stats_files) {
-  cat("There are not available road stats files.")
-} else {
-  process_target_metrics(road_prefix)
+  fig_path <- file.path(
+    normalizePath(params$outdir, winslash = "/"),
+    paste0("bytarget_gf_", cls)
+  )
+  save_custom_plot(p, paste0(fig_path, ".svg"))
+  save_custom_plot(p, paste0(fig_path, ".png"))
+  cat("![", class_titles[[cls]], " metrics](", fig_path, ".png){width=100%}\n\n", sep = "")
 }
 ```

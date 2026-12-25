@@ -1,3 +1,0 @@
-"pnt_id","n_pnts","n_pnts_last","n_pnts_last_incoherent","intensity_avg","thickness","sum_errs_last","sum_errs_last_sq","rmse_last","bias_last","buffer_m"
-38,0,0,0,NA,NA,0,0,NA,NA,0.25
-39,3,3,0,19,0.0210000000001855,-0.35100000000034,0.0413250000000829,0.117366945943173,-0.117000000000113,0.25

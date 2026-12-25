@@ -50,45 +50,51 @@ no_data_panels <- function(stats, rows, cols, value_col = "value", fill = "grey9
   )
 }
 
-# Share of targets with at least one ground last return (n_pnts_last > 0)
-# per site, class, altitude and time - the quantity the McNemar detection
-# test in compute_inference.R compares. Ground counts saturate at ~12-13
-# per buffer, so detection is the only informative ground-return measure.
-# `stats_long` should already be restricted to targets inside the common AOI,
-# otherwise uncovered targets show up as non-detections.
-make_target_detection_plot <- function(stats_long) {
+# Share of daytime targets without ground last returns (n_pnts_last == 0) per
+# site, class and altitude, before and after removing the isolated noise points.
+# `stats_long` is the long target table of both classifications, with a `filter`
+# column ("without"/"with"). It should already be restricted to the targets
+# inside the common AOI and covered by both missions of each pair, otherwise
+# uncovered targets show up as missing ground.
+make_missing_ground_filter_plot <- function(stats_long) {
+  filter_labels <- c(without = "Without filter", with = "With filter")
+  filter_fill_colors <- c(
+    without = time_fill_colors[["day"]],
+    with = time_line_colors[["day"]]
+  )
+
   stats_plot <- stats_long |>
-    dplyr::filter(statistic == "n_pnts_last") |>
-    dplyr::group_by(layer, time, height, class) |>
+    dplyr::filter(statistic == "n_pnts_last", time == "day") |>
+    dplyr::group_by(layer, height, class, filter) |>
     dplyr::summarise(
       n_targets = dplyr::n(),
-      n_detected = sum(value > 0),
-      percent_detected = 100 * n_detected / n_targets,
+      n_missing = sum(value == 0),
+      percent_missing = 100 * n_missing / n_targets,
       .groups = "drop"
     ) |>
-    dplyr::mutate(time = factor(time, levels = c("day", "night")))
+    dplyr::mutate(filter = factor(filter, levels = names(filter_labels)))
 
   ggplot2::ggplot(
     stats_plot,
-    ggplot2::aes(x = factor(height), y = percent_detected, fill = time)
+    ggplot2::aes(x = factor(height), y = percent_missing, fill = filter)
   ) +
-    no_data_panels(stats_plot, "class", "layer", "percent_detected") +
+    no_data_panels(stats_plot, "class", "layer", "percent_missing") +
     ggplot2::geom_col(
       width = 0.7,
       position = ggplot2::position_dodge(width = 0.75),
       color = "black",
       linewidth = 0.3
     ) +
-    # Detected/total count above each bar: groups range from 2 to 43
-    # targets, so the same percentage can mean very different evidence.
+    # Missing/total count above each bar: groups range from 2 to 43 targets,
+    # and the labels also show that the empty positions are zeros.
     ggplot2::geom_text(
-      ggplot2::aes(label = paste0(n_detected, "/", n_targets)),
+      ggplot2::aes(label = paste0(n_missing, "/", n_targets)),
       position = ggplot2::position_dodge(width = 0.75),
       vjust = -0.4,
       size = 2.3
     ) +
     ggplot2::scale_y_continuous(limits = c(0, 115), breaks = seq(0, 100, 25)) +
-    ggplot2::scale_fill_manual(values = time_fill_colors) +
+    ggplot2::scale_fill_manual(values = filter_fill_colors, labels = filter_labels) +
     ggplot2::facet_grid(
       rows = ggplot2::vars(class),
       cols = ggplot2::vars(layer),
@@ -101,8 +107,8 @@ make_target_detection_plot <- function(stats_long) {
     ) +
     ggplot2::labs(
       x = "Flight altitude (m)",
-      y = "Targets with ground returns (%)",
-      fill = "Time"
+      y = "Daytime targets without ground returns (%)",
+      fill = "Noise filter"
     ) +
     ggplot2::theme_linedraw(base_size = 12) +
     ggplot2::theme(
@@ -285,7 +291,7 @@ make_violin_plot_custom <- function(stats_long, target_statistics = "All") {
 }
 
 # Share of targets without ground last returns per buffer radius, laid out
-# like `make_target_detection_plot()` (class x site panels, altitude on x,
+# like `make_missing_ground_filter_plot()` (class x site panels, altitude on x,
 # day/night side by side). A larger buffer contains every smaller one, so the
 # missing share can only drop as the radius grows; each bar therefore stacks
 # the radii, and the top edge of each shade marks the share still missing at

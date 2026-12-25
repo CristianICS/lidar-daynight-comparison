@@ -123,8 +123,8 @@ if (!targets_layer %in% sf::st_layers(GRPATH)$name) {
 }
 message("Targets layer: ", targets_layer)
 
-# Folder to store the computed stats
-STATSPATH <- openStatsFolder(ROOT, area, time, height)
+# GeoPackage to store the computed stats, one layer per kind of statistics
+STATSPATH <- file.path(openStatsFolder(ROOT, area, time, height), "stats.gpkg")
 
 # Retile mission laz files
 # ------------------------------------------------------------------------------
@@ -153,7 +153,6 @@ if (!targets_only) {
 # ------------------------------------------------------------------------------
 fmpath_cls <- find_cls_folder(fmpath_retiled)
 marker <- file.path(fmpath_cls, CLS_MARKER)
-filter_counts <- file.path(STATSPATH, "outlier_filter.csv")
 message("Filtered classification folder: ", fmpath_cls)
 
 # Finished classifications are reused: PTD does not give exactly the same ground
@@ -163,10 +162,13 @@ if (is_new) classify_filtered_ground(fmpath_retiled, fmpath_cls)
 
 # Do not overwrite existing counts with an old marker: the one of Alfred day 40 m
 # also counts the points on the tile edges
-if (is_new || !file.exists(filter_counts)) {
-  if (!file.copy(marker, filter_counts, overwrite = TRUE)) {
-    stop("Could not write: ", filter_counts, call. = FALSE)
-  }
+has_counts <- file.exists(STATSPATH) &&
+  "outlier_filter" %in% sf::st_layers(STATSPATH)$name
+if (is_new || !has_counts) {
+  sf::st_write(
+    utils::read.csv(marker), STATSPATH, "outlier_filter",
+    delete_layer = TRUE, quiet = TRUE
+  )
 }
 
 # Compute ground reference statistics for each ground reference target
@@ -179,17 +181,23 @@ target_stats <- function(buffer_m, ground_filter) {
     "Code",
     targets_layer,
     buffer_m = buffer_m,
-    out_folder = STATSPATH,
     ground_filter = ground_filter
   )
 }
 
-for (buffer_m in buffers_m) target_stats(buffer_m, ground_filter = TRUE)
+ground_stats <- lapply(buffers_m, target_stats, ground_filter = TRUE)
 
 # Same metrics with all the points. Only used to know which targets have data:
 # a target without any point was not covered by the flight. The coverage is
 # always read at 0.5 m (`filter_covered_pairs()`)
-target_stats(0.5, ground_filter = FALSE)
+all_points_stats <- target_stats(0.5, ground_filter = FALSE)
+
+# The whole layer is replaced: buffers not computed in this run are removed
+sf::st_write(
+  do.call(rbind, c(ground_stats, list(all_points_stats))),
+  STATSPATH, "target_stats",
+  delete_layer = TRUE, quiet = TRUE
+)
 
 # Remove all objects from the global environment and release unused memory
 rm(list = ls(envir = .GlobalEnv), envir = .GlobalEnv)
