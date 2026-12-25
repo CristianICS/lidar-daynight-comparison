@@ -230,7 +230,7 @@ Rscript R/define_grid_size.R <point_clouds_dir> <time> <height> <area> <chunk_si
 Then, use the R script `R/compute_stats.R`. The chunk size selected in the last run of the previous command is used to compute statistics for each flight mission.
 
 ```bash
-Rscript R/compute_stats.R <point_clouds_dir> <time> <height> <area> <buffer_m> [epsg] [--folder=<name>]
+Rscript R/compute_stats.R <point_clouds_dir> <time> <height> <area> <buffer_m> [epsg] [--folder=<name>] [--targets=<layer>] [--targets-only]
 ```
 
 `point_clouds_dir`
@@ -251,7 +251,7 @@ Study area. Current options are `alfred` and `quinces`.
 
 `buffer_m`
 
-Buffer radius in meters to compute target statistics.
+Buffer radius in meters to compute target statistics. Several radii can be computed in one run, separated by commas and inside quotes: `"0.25,0.5,0.75,1"`.
 
 `epsg`
 
@@ -273,18 +273,21 @@ Optional, only for `compute_stats.R`. Layer of `ground_reference_targets.gpkg` w
 
 Optional, only for `compute_stats.R`. Skip the ROI-level statistics and recompute only the target-level ones.
 
-`--outlier-filter`
-
-Optional, only for `compute_stats.R`. Remove isolated noise points with `lidR::ivf(res = 5, n = 2)` before the ground classification. Low noise points, frequent in daytime flights, can displace the initial PTD surface and leave large areas without ground. The result is stored in `retiled/cls_filtered`, the classification without the filter is kept in `retiled/cls`, and the number of points removed is saved in `outlier_filter.csv`. Use it for all the missions or for none.
-
 ### Workflow steps
 
 For each mission, `compute_stats.R` performs the following steps:
 
 1. Retile the files to create an efficient processing grid.
 2. Compute ROI-level metrics.
-3. Classify ground points in each chunk using the Progressive TIN Densification (PTD) algorithm.[^1]
-4. Compute target-level metrics using ground-classified points and GNSS reference height data.
+3. Remove isolated noise points in each chunk with `lidR::ivf(res = 5, n = 2)`.
+4. Classify ground points in each chunk using the Progressive TIN Densification (PTD) algorithm.[^1]
+5. Compute target-level metrics using ground-classified points and GNSS reference height data.
+
+Low noise points, frequent in daytime flights, can displace the initial PTD surface and leave large areas without ground, so they are always removed before the classification.
+
+The classified files are stored in `retiled/cls_filtered`, inside the mission folder. The file `outlier_filter_done.csv` is written there when the classification ends. A finished classification is reused in the next runs. If a run is interrupted, the next one starts again in a new folder (`cls_filtered_2`, `cls_filtered_3`...), and the incomplete one can be deleted. `create_dsm.R` uses the same classification and stops if there is no complete one.
+
+The comparison with the unfiltered classification (`results/stats_unfiltered`) was computed with the scripts of commit `6ae95eb`.
 
 Target-level statistics are computed using all ground-classified points within a 25, 50, 75 and 100 cm radius of each GNSS reference point.
 
@@ -301,16 +304,20 @@ results/
         └── <time>_<height>
             ├── roi_stats.csv
             ├── roi_stats.gpkg
-            ├── byclass_gf_bf<buffer_m>cm.csv
+            ├── byclass_gf_buf<buffer_cm>cm.csv
             ├── outlier_filter.csv
-            ├── bytarget_<cls_name>_bf<buffer_m>cm.csv
-            ├── bytarget_gf_<cls_name>_bf<buffer_m>cm.csv
-            └── bytarget_gf_<cls_name>_bf<buffer_m>cm.gpkg
+            ├── byclass_buf50cm.csv
+            ├── bytarget_<cls_name>_buf50cm.csv
+            ├── bytarget_<cls_name>_buf50cm.gpkg
+            ├── bytarget_gf_<cls_name>_buf<buffer_cm>cm.csv
+            └── bytarget_gf_<cls_name>_buf<buffer_cm>cm.gpkg
 ```
+
+`outlier_filter.csv` contains the number of points before and after the noise filter, and the number of points removed.
 
 The ROI-level metrics are stored as a `csv` and `gpkg`, linked to the AOI that was used in the last one.
 
-For the target-level metrics, there is one file per radius buffer and class included in the targets (see section [Target-level metrics](#target-level-metrics)). A GeoPackage file is created for each target class. It contains the target-level metrics and the corresponding geometries. The files without `gf` use all the points instead of the ground points: they identify the targets without any point, which are excluded from the day/night pair because the flight did not cover them. A final `byclass_gf` file is computed aggregating the errors from the targets of each class.
+For the target-level metrics, there is one file per radius buffer and class included in the targets (see section [Target-level metrics](#target-level-metrics)). A GeoPackage file is created for each target class. It contains the target-level metrics and the corresponding geometries. The files without `gf` use all the points instead of the ground points, and are only computed at 50 cm: they identify the targets without any point, which are excluded from the day/night pair because the flight did not cover them. A final `byclass_gf` file is computed aggregating the errors from the targets of each class.
 
 ### Render the reports
 

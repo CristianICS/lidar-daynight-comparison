@@ -2,6 +2,8 @@
 library(lidR)
 library(terra)
 
+source(file.path(getwd(), "R", "utils", "classification.R"))
+
 # Config ----------------------------------------------------------------------
 # Buffer (m) loaded around each tile so points near tile edges get their real
 # neighbours from the adjacent tiles during SOR
@@ -57,32 +59,18 @@ if (!dir.exists(raster_dir)) {
 }
 
 # Select the best classified point cloud according to ground reference data
-cls_path <- file.path(
+retiled_path <- file.path(
   point_clouds_dir,
   paste(time, height, sep = "_"),
-  "retiled/cls"
+  "retiled"
 )
-# Use the classification without noise points (--outlier-filter) if it exists:
-# the newest complete one (cls_filtered, cls_filtered_2...), as compute_stats.R
-cls_filtered <- list.dirs(
-    dirname(cls_path),
-    full.names = TRUE,
-    recursive = FALSE
-)
-filtered_versions <- grepl("^cls_filtered(_[0-9]+)?$", basename(cls_filtered))
-cls_filtered <- cls_filtered[filtered_versions]
-versions <- as.numeric(sub("^cls_filtered_?", "", basename(cls_filtered)))
-cls_rank <- suppressWarnings(versions)
-cls_filtered <- cls_filtered[order(ifelse(is.na(cls_rank), 1, cls_rank))]
-cls_filtered <- cls_filtered[
-    file.exists(file.path(cls_filtered, "outlier_filter_done.csv"))
-]
-if (length(cls_filtered) > 0) {
-  cls_path <- tail(cls_filtered, 1)
-}
-
-if (!dir.exists(cls_path)) {
-  message("CLS folder does not exist.")
+cls_path <- find_cls_folder(retiled_path)
+if (!file.exists(file.path(cls_path, CLS_MARKER))) {
+  stop(
+    "There is no complete filtered classification in ", retiled_path,
+    ". Run R/compute_stats.R first.",
+    call. = FALSE
+  )
 }
 
 # Filter outliers -------------------------------------------------------------
