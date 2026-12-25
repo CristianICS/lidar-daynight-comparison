@@ -19,18 +19,37 @@ areas <- c(
 )
 target_classes <- c("road", "shrub", "open_treed", "dense_treed")
 
+# Usage: Rscript R/compute_inference.R [stats_dir] [coverage_dir]
+# Folders relative to the project, both default to results/stats. The coverage
+# (targets without any point) is read from <coverage_dir>, e.g. the filtered
+# statistics for the unfiltered ones, which have no all-points files:
+#   Rscript R/compute_inference.R results/stats_unfiltered results/stats
+args <- commandArgs(trailingOnly = TRUE)
+if (length(args) > 2) {
+  stop("Usage: Rscript R/compute_inference.R [stats_dir] [coverage_dir]", call. = FALSE)
+}
+
 # Stats directory: current mission statistics
-SDIR <- file.path(ROOT, "results", "stats")
+SDIR <- file.path(ROOT, if (length(args) >= 1) args[[1]] else file.path("results", "stats"))
+CDIR <- if (length(args) == 2) file.path(ROOT, args[[2]]) else SDIR
+for (d in unique(c(SDIR, CDIR))) {
+  if (!dir.exists(d)) stop("Stats folder not found: ", d, call. = FALSE)
+}
+message("Statistics: ", SDIR, "\nCoverage: ", CDIR)
 AOIPATH <- file.path(ROOT, "data", "metadata", "flights_common_aoi.gpkg")
 GRPATH <- file.path(ROOT, "data", "metadata", "ground_reference_targets.gpkg")
 
-stats_files <- list.files(SDIR, "*.csv$", recursive = TRUE)
-stats_table <- data.frame(
-  site = dirname(dirname(stats_files)),
-  mission = basename(dirname(stats_files)),
-  stat = basename(stats_files),
-  path = stats_files
-)
+list_stats <- function(dir) {
+  stats_files <- list.files(dir, "*.csv$", recursive = TRUE)
+  data.frame(
+    site = dirname(dirname(stats_files)),
+    mission = basename(dirname(stats_files)),
+    stat = basename(stats_files),
+    path = stats_files
+  )
+}
+stats_table <- list_stats(SDIR)
+coverage_table <- list_stats(CDIR)
 
 # Targets outside a site's common AOI are covered by some missions but not
 # others (the common AOI is the intersection of every mission footprint), so
@@ -38,7 +57,7 @@ stats_table <- data.frame(
 # before any test.
 target_stats_long <- load_target_stats(stats_table, areas) |>
   filter_target_stats_within_aoi(areas, AOIPATH, GRPATH, target_classes) |>
-  filter_covered_pairs(stats_table, areas)
+  filter_covered_pairs(stats_table, areas, coverage_table = coverage_table, coverage_dir = CDIR)
 
 # S1 dense-treed: unreliable GNSS heights (survey block without a stable fix).
 # Kept for detection and intensity, which do not use the reference height.
@@ -305,7 +324,7 @@ family_summary <- dplyr::bind_rows(
 family_summary
 
 # Paper tables ----------------------------------------------------------------
-# Written to results/stats/_tables as CSV (exact values) and as a single
+# Written to <stats_dir>/_tables as CSV (exact values) and as a single
 # Markdown file (rounded, with significance marks) for the manuscript.
 TABDIR <- file.path(SDIR, "_tables")
 dir.create(TABDIR, showWarnings = FALSE)

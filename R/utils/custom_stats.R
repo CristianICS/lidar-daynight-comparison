@@ -303,25 +303,32 @@ filter_target_stats_within_aoi <- function(
 # so counting them as non-detections would be wrong. The target is removed from
 # both missions. Coverage is read from the `bytarget_<class>_buf<N>cm.csv` files
 # (all the points, `targetStats(ground_filter = FALSE)`).
-filter_covered_pairs <- function(target_stats, stats_table, areas, buffer_m = 0.5) {
+# The coverage can be read from other statistics (`coverage_table`, with its
+# files in `coverage_dir`): the filtered ones, for the unfiltered statistics,
+# which have no all-points files. Coverage depends on the flight, not on the
+# noise filter, and both sets of statistics then drop the same targets.
+filter_covered_pairs <- function(target_stats, stats_table, areas, buffer_m = 0.5,
+                                 coverage_table = stats_table, coverage_dir = SDIR) {
   pattern <- sprintf("^bytarget_(?!gf_).*_buf%dcm\\.csv$", round(buffer_m * 100))
-  in_areas <- stats_table$site %in% areas
-  files <- stats_table[in_areas & grepl(pattern, stats_table$stat, perl = TRUE), ]
+  files <- coverage_table[
+    coverage_table$site %in% areas & grepl(pattern, coverage_table$stat, perl = TRUE),
+  ]
 
   target_missions <- unique(stats_table$path[
-    in_areas & grepl("^bytarget_gf_", stats_table$stat)
+    stats_table$site %in% areas & grepl("^bytarget_gf_", stats_table$stat)
   ] |> dirname())
   no_coverage <- setdiff(target_missions, dirname(files$path))
   if (length(no_coverage) > 0L) {
     stop(
-      "Missing all-points target stats in: ", paste(no_coverage, collapse = ", "),
+      "Missing all-points target stats in ", coverage_dir, ": ",
+      paste(no_coverage, collapse = ", "),
       ". Rerun R/compute_stats.R for these missions.",
       call. = FALSE
     )
   }
 
   gaps <- dplyr::bind_rows(lapply(seq_len(nrow(files)), function(i) {
-    d <- utils::read.csv(file.path(SDIR, files$path[i]))
+    d <- utils::read.csv(file.path(coverage_dir, files$path[i]))
     ids <- d$pnt_id[d$n_pnts == 0]
     data.frame(
       layer = rep(files$site[i], length(ids)),
