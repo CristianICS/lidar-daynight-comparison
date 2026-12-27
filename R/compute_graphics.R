@@ -55,8 +55,8 @@ global_stats_long <- load_global_stats(areas)
 roi_stat_groups <- list(
   "global_stats.png" = c(
     "Total number of points",
-    "Duplicated points (%)",
-    "Points with negative heights (%)"
+    "Duplicated points (%)"
+    # "Points with negative heights (%)"
     # "Outliers"
   ),
   "global_stats_returns.png" = c(
