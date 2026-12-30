@@ -8,16 +8,19 @@ a line. Flight height is shown by the row label.
 Notes
 -----
 Flights that fall within the same station averaging interval share one
-observation (e.g. several Spanish flights within one hourly AEMET record).
-Instead of one marker per flight, the plot draws one point per observation:
+observation (e.g. several Spanish flights within one hourly AEMET
+record). Instead of one marker per flight, the plot draws one point per
+observation:
 
     * Heights sharing an observation both by day and by night are merged
-      into one row, labelled with every height it covers (``75 & 100 m*``).
+      into one row, labelled with every height it covers (``75/100*``).
     * Heights sharing an observation only by day or only by night keep
       their own rows; the shared points are drawn hollow and joined by a
       thin grey vertical bracket.
 
-The observation time is read from the ``utc_observation`` column (filled
+Every site of the table with weather values is plotted.
+
+The observation time is read from ``utc_met_observation`` (filled
 for the Spanish AEMET records). Where it is empty (Canadian records),
 flights of the same site and time of day are considered to share an
 observation when wind speed, temperature and relative humidity are all
@@ -29,40 +32,31 @@ import matplotlib.pyplot as plt
 import pandas as pd
 from matplotlib.lines import Line2D
 
+from flights import MISSIONS_PATH, SITES, TIMES, check_sites
+
 ROOT = Path(__file__).resolve().parent.parent
-MET_PATH = ROOT / "data" / "metadata" / "missions_meteorological_data.csv"
 OUTPUT_DIR = ROOT / "results" / "met"
 
-# Site id, label and country, in plotting order (Canada first, then Spain)
-SITES = [
-    ("alfred", "Alfred", "CA"),
-    ("quinces", "Quinces", "CA"),
-    ("encinacorba_s1", "Encinacorba S1", "ES"),
-    ("encinacorba_s2", "Encinacorba S2", "ES"),
-]
+VARIABLE_TITLES = {
+    "wind_speed_ms": "Wind speed (m/s)",
+    "temperature_c": "Temperature (°C)",
+    "relative_humidity_perct": "Relative humidity (%)",
+}
+VALUE_COLS = list(VARIABLE_TITLES)
 
-# Column and axis label of each shared variable
-VARIABLES = [
-    ("wind_speed_ms", "Wind speed (m/s)"),
-    ("temperature_c", "Temperature (°C)"),
-    ("relative_humidity_perct", "Relative humidity (%)"),
-]
-VALUE_COLS = [column for column, _ in VARIABLES]
-
-TIMES = ["day", "night"]
 TIME_COLORS = {"day": "#f9f0a1", "night": "#867493"}
 # Darker outlines of the same hues, so the pale day fill and the hollow
 # shared markers stay visible on a white background
 TIME_EDGES = {"day": "#b3a536", "night": "#5c4d69"}
 MARKER_SIZE = 60
 
-# Vertical spacing between rows, sites and countries, and position of the
-# site header above the first row of its site
+# Vertical distances, in y-axis units
+ROW_GAP = 1.0
 SITE_GAP = 2.0
-COUNTRY_GAP = 0.6
-HEADER_OFFSET = 1
-# Extra shift (points) of the site headers to the left of the height labels
-HEADER_INDENT = 30
+COUNTRY_GAP = 0.6  # Added to SITE_GAP
+HEADER_OFFSET = 1  # From the first row of a site up to its header
+
+HEADER_INDENT = 30  # Points to the left of the height labels
 
 
 def load_met() -> pd.DataFrame:
@@ -74,17 +68,27 @@ def load_met() -> pd.DataFrame:
     pd.DataFrame
         One row per flight with its site, time, height, observation id
         and shared variables.
-    """
-    df = pd.read_csv(MET_PATH)
-    df["height"] = df["height"].astype(int)
 
-    # Flights with the same averaging window share one observation
-    df["observation"] = df["local_time_start"]
+    Raises
+    ------
+    ValueError
+        If there are unknown sites, or if flights sharing an observation
+        have different values.
+    """
+    df = pd.read_csv(MISSIONS_PATH)
+    check_sites(df["site"], MISSIONS_PATH)
+    df = df.dropna(subset=VALUE_COLS)
+
+    # Without a time, identical values identify the observation
+    values = df[VALUE_COLS].astype(str).agg("/".join, axis=1)
+    df["observation"] = df["utc_met_observation"].fillna(values)
     df = df[["site", "time", "height", "observation", *VALUE_COLS]]
 
-    n_values = df.groupby(["site", "time", "observation"])[VALUE_COLS].nunique()
-    if (n_values > 1).any().any():
-        raise ValueError("Flights sharing an observation have different values")
+    observations = df.groupby(["site", "time", "observation"])
+    if (observations[VALUE_COLS].nunique() > 1).any().any():
+        raise ValueError(
+            "Flights sharing an observation have different values"
+        )
     return df
 
 
@@ -101,6 +105,11 @@ def build_rows(df: pd.DataFrame) -> pd.DataFrame:
     Heights sharing the same observation both by day and by night form a
     single row. Each row keeps the observation id and values per time.
 
+    Parameters
+    ----------
+    df : pd.DataFrame
+        Flights, as returned by ``load_met``.
+
     Returns
     -------
     pd.DataFrame
@@ -116,13 +125,15 @@ def build_rows(df: pd.DataFrame) -> pd.DataFrame:
     rows = []
     y = 0.0
     previous_country = None
-    for site, label, country in SITES:
+    for site, info in SITES.items():
         site_wide = wide[wide["site"] == site]
         if site_wide.empty:
             continue
         if previous_country is not None:
-            y -= SITE_GAP + (COUNTRY_GAP if country != previous_country else 0)
-        previous_country = country
+            y -= SITE_GAP
+            if info.country != previous_country:
+                y -= COUNTRY_GAP
+        previous_country = info.country
 
         groups = site_wide.fillna({col: "" for col in obs_cols}).groupby(
             obs_cols, sort=False)
@@ -130,11 +141,11 @@ def build_rows(df: pd.DataFrame) -> pd.DataFrame:
         site_rows.sort(key=lambda group: group["height"].min())
         for i, group in enumerate(site_rows):
             if i:
-                y -= 1
+                y -= ROW_GAP
             row = group.iloc[0].to_dict()
             row.update({
-                "label": label,
-                "country": country,
+                "label": info.label,
+                "country": info.country,
                 "heights": sorted(group["height"]),
                 "y": y,
             })
@@ -142,13 +153,40 @@ def build_rows(df: pd.DataFrame) -> pd.DataFrame:
     return pd.DataFrame(rows)
 
 
-def draw_panel(ax: plt.Axes, rows: pd.DataFrame, variable: str) -> None:
-    """Draw the dumbbells of one variable."""
-    # Day-night connectors
+def draw_day_night_connectors(
+    ax: plt.Axes, rows: pd.DataFrame, variable: str
+) -> None:
+    """Join the day and night values of each row."""
     for _, row in rows.iterrows():
         xs = [row[f"{time}_{variable}"] for time in TIMES]
         ax.plot(xs, [row["y"]] * 2, color="0.8", lw=2.5,
                 solid_capstyle="round", zorder=1)
+
+
+def draw_shared_brackets(
+    ax: plt.Axes, shared_rows: pd.DataFrame, obs_col: str, value_col: str
+) -> None:
+    """Join the rows of each site that share one observation."""
+    for _, group in shared_rows.groupby(["site", obs_col]):
+        x = group[value_col].iloc[0]
+        ax.plot([x, x], [group["y"].min(), group["y"].max()],
+                color="0.6", lw=1, zorder=2)
+
+
+def draw_panel(ax: plt.Axes, rows: pd.DataFrame, variable: str) -> None:
+    """
+    Draw the dumbbells of one variable.
+
+    Parameters
+    ----------
+    ax : plt.Axes
+        Axes to draw on.
+    rows : pd.DataFrame
+        Plotting rows, as returned by ``build_rows``.
+    variable : str
+        Column of the variable, one of ``VALUE_COLS``.
+    """
+    draw_day_night_connectors(ax, rows, variable)
 
     for time in TIMES:
         color = TIME_COLORS[time]
@@ -156,12 +194,7 @@ def draw_panel(ax: plt.Axes, rows: pd.DataFrame, variable: str) -> None:
         obs_col = f"{time}_observation"
         value_col = f"{time}_{variable}"
         shared = rows.groupby(["site", obs_col])["y"].transform("size") > 1
-
-        # Brackets joining rows that share one observation in this period
-        for _, group in rows[shared].groupby(["site", obs_col]):
-            x = group[value_col].iloc[0]
-            ax.plot([x, x], [group["y"].min(), group["y"].max()],
-                    color="0.6", lw=1, zorder=2)
+        draw_shared_brackets(ax, rows[shared], obs_col, value_col)
 
         for (_, row), is_shared in zip(rows.iterrows(), shared):
             if pd.isna(row[value_col]):
@@ -173,9 +206,11 @@ def draw_panel(ax: plt.Axes, rows: pd.DataFrame, variable: str) -> None:
 
 def add_site_labels(fig: plt.Figure, ax: plt.Axes, rows: pd.DataFrame) -> None:
     """
-    Write each site name as a header above its rows, starting
-    ``HEADER_INDENT`` points left of the height tick labels, and a unit
-    heading above the ticks.
+    Write the site names and the heading of the height labels.
+
+    Site names are placed above their rows, ``HEADER_INDENT`` points to
+    the left of the height labels. The axis limits and tick labels must
+    be final, as the position depends on the width of the labels.
     """
     pad = ax.yaxis.get_major_ticks()[0].get_pad() or 0.0
     fig.canvas.draw()
@@ -213,11 +248,12 @@ def plot(rows: pd.DataFrame) -> plt.Figure:
     """Draw one panel per shared variable."""
     span = rows["y"].max() + HEADER_OFFSET - rows["y"].min() + 1
     height = 1.2 + 0.32 * span
-    fig, axes = plt.subplots(1, len(VARIABLES), sharey=True,
+    fig, axes = plt.subplots(1, len(VARIABLE_TITLES), sharey=True,
                              figsize=(11, height))
 
-    separators = rows.loc[rows["country"] != rows["country"].shift(), "y"]
-    for ax, (variable, title) in zip(axes, VARIABLES):
+    is_new_country = rows["country"] != rows["country"].shift()
+    first_country_rows = rows.loc[is_new_country, "y"]
+    for ax, (variable, title) in zip(axes, VARIABLE_TITLES.items()):
         draw_panel(ax, rows, variable)
         ax.set_title(title, fontsize=11)
         ax.grid(axis="x", color="0.92", lw=0.8, zorder=0)
@@ -226,10 +262,8 @@ def plot(rows: pd.DataFrame) -> plt.Figure:
         for side in ["top", "right", "left"]:
             ax.spines[side].set_visible(False)
         ax.spines["bottom"].set_color("0.7")
-        # Separator between countries, halfway between the site header and
-        # the last row of the previous country
-        for y in separators.iloc[1:]:
-            gap = 1 + SITE_GAP + COUNTRY_GAP
+        for y in first_country_rows.iloc[1:]:
+            gap = ROW_GAP + SITE_GAP + COUNTRY_GAP
             ax.axhline(y + (HEADER_OFFSET + gap) / 2, color="0.75",
                        lw=0.8, ls="--", zorder=0)
 
@@ -247,6 +281,7 @@ def plot(rows: pd.DataFrame) -> plt.Figure:
 
 
 def main() -> None:
+    """Plot the weather of the flights and save the figure."""
     met = load_met()
     rows = build_rows(met)
 

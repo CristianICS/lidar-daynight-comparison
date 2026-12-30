@@ -43,6 +43,8 @@ Atmospheric conditions may also influence LiDAR intensity. Temperature, humidity
 
 ## Study sites and flight inventory
 
+The Python scripts read the flights from `data/metadata/flights.csv` (local times). To add a flight, add a row there (new sites also need an entry in `SITES`, in `Python/flights.py`) and run `compute_met_data.py`, `compute_solar_elevation.py` and `plot_met_dumbbell.py`. Do not edit `missions_meteorological_data.csv` by hand: it is generated.
+
 ### Quinces bog
 
 * Coordinate reference system: `EPSG:32620`
