@@ -213,6 +213,16 @@ The retained polygons were dissolved within each mission to create one overlap-b
 
 When `pnts_filter = TRUE`, the common AOI is further restricted to the validation area by retaining only common AOI polygons that intersect ground reference target points. The selected polygons are then dissolved into a single final AOI layer.
 
+The script stops if any of the four missions (`day`/`night` at 40 and 100 m) is missing or has no area with more than four overlapping tiles.
+
+The final AOIs are saved in `data/metadata/flights_common_aoi.gpkg`. The intermediate products are saved in `data/metadata/flights_common_aoi_steps.gpkg`, with one layer per step and area:
+
+- `<area>_1_footprints`: tile footprints (bounding boxes from the `LAZ` headers) of each mission.
+- `<area>_2_overlap_count`: polygons with the number of overlapping tiles (`n_overlaps`) in each mission.
+- `<area>_3_mission_aoi`: dissolved area with more than four overlapping tiles in each mission.
+- `<area>_4_mission_overlap`: polygons with the number of overlapping mission AOIs (`n_mission_overlaps`).
+- `<area>_5_common`: common AOI before applying `pnts_filter`.
+
 This workflow ensures that downstream point cloud metrics are calculated over the same spatial extent for all missions and only in areas with sufficient flightline overlap.
 
 ## Processing workflow
