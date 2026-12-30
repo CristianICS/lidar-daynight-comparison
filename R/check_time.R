@@ -1,8 +1,8 @@
 library(lidR)
 
-root         <- "//Pangolin/workingdata/koreen/Koreen_DayNight_LiDAR_Quinces/corrected LAS"
-utc_offset   <- 0    # hours; set to the site's local offset on the flight date
-leap_seconds <- 18   # valid from 2017 onwards
+root <- "mission_dir"
+utc_offset   <- 0  # hours; set to the site's local offset on the flight date
+leap_seconds <- 18  # valid from 2017 onwards
 
 #' Get the first and last segment of each batch of a mission.
 #' 
